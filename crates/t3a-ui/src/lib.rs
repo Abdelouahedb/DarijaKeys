@@ -137,7 +137,7 @@ impl Theme {
 pub mod metrics {
     pub const MIN_WIDTH: f32 = 180.0;
     pub const MAX_WIDTH: f32 = 420.0;
-    pub const HEADER_H: f32 = 22.0;
+    pub const HEADER_H: f32 = 25.0;
     pub const ROW_H: f32 = 34.0;
     pub const FOOTER_H: f32 = 24.0;
     pub const PAD_X: f32 = 12.0;

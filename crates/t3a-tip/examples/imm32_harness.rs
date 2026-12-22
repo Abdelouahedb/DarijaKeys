@@ -361,7 +361,7 @@ mod harness {
                 let h = FindWindowExW(
                     None,
                     after,
-                    w!("Type3arabi_CandidateWindow"),
+                    w!("DarijaKeys_CandidateWindow"),
                     PCWSTR::null(),
                 )
                 .ok()?;
@@ -529,7 +529,10 @@ mod harness {
     fn loaded_tip() -> Option<PathBuf> {
         use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
         unsafe {
-            let m = GetModuleHandleW(w!("t3a_tip.dll")).ok()?;
+            // The installed copy is named Kanmli.dll.
+            let m = GetModuleHandleW(w!("t3a_tip.dll"))
+                .or_else(|_| GetModuleHandleW(w!("Kanmli.dll")))
+                .ok()?;
             let mut buf = [0u16; 520];
             let n = GetModuleFileNameW(Some(m), &mut buf) as usize;
             Some(PathBuf::from(String::from_utf16_lossy(&buf[..n])))
@@ -541,7 +544,7 @@ mod harness {
     pub fn run() -> i32 {
         let installed = std::env::var_os("T3A_INSTALLED").is_some();
         let sandbox = std::env::temp_dir().join(format!("t3a-imm32-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(sandbox.join("Type3arabi"));
+        let _ = std::fs::create_dir_all(sandbox.join("KanmliKeyboard"));
         let mut dll = None;
         if !installed {
             // This build's DLL + the repo's data next to it (the TIP reads type3arabi.dat beside itself).
@@ -566,7 +569,7 @@ mod harness {
             }
             // Learning off, fixed dialect, never the user's own store (as tsf_harness).
             let _ = std::fs::write(
-                sandbox.join("Type3arabi").join("config.toml"),
+                sandbox.join("KanmliKeyboard").join("config.toml"),
                 "[learning]\nenabled = false\n\n[dialect]\nprofile = \"LEV\"\n",
             );
             std::env::set_var("LOCALAPPDATA", &sandbox);

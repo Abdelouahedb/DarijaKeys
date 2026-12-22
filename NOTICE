@@ -1,3 +1,11 @@
+DarijaKeys
+Copyright 2026 DarijaKeys contributors
+
+DarijaKeys is an independent Windows port based on Kanmli and Type3arabi, changed as described in README.md
+(Credits and licensing) and in the git history. Its own code is licensed under the Apache License, Version 2.0.
+data/seed/darija-words.tsv starts with Kanmli's default word list (Apache License, Version 2.0) and adds
+entries written for DarijaKeys. The notices of both projects follow.
+
 Kanmli
 Copyright 2026 Kanmli contributors
 

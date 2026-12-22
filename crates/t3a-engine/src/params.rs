@@ -49,6 +49,8 @@ pub struct EngineParams {
     /// other varieties. 0 = off (upstream behaviour); Kanmli uses 0.25 (measured, vendor/README.md).
     pub distinct_bonus: f32,
     pub distinct_cap: f32,
+    /// Best-first completions start at this row, so they are on the first page of the list.
+    pub completion_row: usize,
 }
 
 impl Default for EngineParams {
@@ -87,6 +89,7 @@ impl Default for EngineParams {
             seed_floor: 0.25,
             distinct_bonus: 0.25,
             distinct_cap: 3.0,
+            completion_row: 5,
         }
     }
 }
@@ -105,6 +108,11 @@ impl EngineParams {
                     "beam" => {
                         if let Ok(val) = v.parse() {
                             self.beam = val;
+                        }
+                    }
+                    "completion_row" => {
+                        if let Ok(val) = v.parse() {
+                            self.completion_row = val;
                         }
                     }
                     "beam_oov" => {

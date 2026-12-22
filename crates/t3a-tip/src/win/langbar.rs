@@ -312,7 +312,7 @@ impl ITfLangBarItem_Impl for ModeButton_Impl {
             for (d, c) in info
                 .szDescription
                 .iter_mut()
-                .zip("Type3arabi".encode_utf16())
+                .zip("DarijaKeys".encode_utf16())
             {
                 *d = c;
             }

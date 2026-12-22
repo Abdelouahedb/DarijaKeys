@@ -6,13 +6,11 @@
 
 use t3a_engine::Config;
 
-/// Mode radios: Arabic, and Latin letters inside Type3arabi (the Ctrl+Space mode).
+/// Mode radios: Arabic, and Latin letters inside DarijaKeys (the Ctrl+Space mode).
 pub const CMD_ARABIC: u32 = 1;
 pub const CMD_LATIN: u32 = 2;
 /// Hand the app over to Windows' own Latin keyboard (English first): what a left click on ع does.
 pub const CMD_WINDOWS_LATIN: u32 = 3;
-/// Dialect radios: `CMD_DIALECT + i` for `DIALECTS[i]`.
-pub const CMD_DIALECT: u32 = 10;
 pub const CMD_COMPLETIONS: u32 = 20;
 pub const CMD_JOIN_AL: u32 = 21;
 pub const CMD_PUNCTUATION: u32 = 22;
@@ -24,20 +22,8 @@ pub const CMD_TANWEEN: u32 = 35;
 pub const CMD_RELAXED_HAMZA: u32 = 36;
 pub const CMD_LEARNING: u32 = 40;
 pub const CMD_STICKY: u32 = 41;
-pub const CMD_SHORTCUTS_PAGE: u32 = 50;
 pub const CMD_SETTINGS: u32 = 51;
 pub const CMD_HIDE: u32 = 60;
-
-/// `[dialect] profile` values with their menu labels (English, Arabic).
-pub const DIALECTS: [(&str, &str, &str); 7] = [
-    ("auto", "Automatic", "تلقائي"),
-    ("LEV", "Levantine", "شامي"),
-    ("EGY", "Egyptian", "مصري"),
-    ("GLF", "Gulf", "خليجي"),
-    ("IRQ", "Iraqi", "عراقي"),
-    ("MAG", "Maghrebi", "مغربي"),
-    ("MSA", "Standard Arabic", "فصحى"),
-];
 
 /// `[style] allah_form` values; the label is the word itself, in both languages.
 pub const ALLAH_FORMS: [(&str, &str); 4] = [
@@ -149,20 +135,6 @@ pub fn build(c: &Config, st: &MenuState) -> Vec<Item> {
         ),
         Item::Separator,
     ];
-    let profile = c.dialect_profile.as_str();
-    m.push(Item::Submenu {
-        text: t("Dialect", "اللهجة"),
-        enabled: w,
-        items: DIALECTS
-            .iter()
-            .enumerate()
-            .map(|(i, (v, en, arabic))| {
-                let checked = profile.eq_ignore_ascii_case(v)
-                    || (i == 0 && !DIALECTS.iter().any(|d| profile.eq_ignore_ascii_case(d.0)));
-                entry(CMD_DIALECT + i as u32, t(en, arabic), checked, true, w)
-            })
-            .collect(),
-    });
     m.push(Item::Submenu {
         text: t("Typing", "الكتابة"),
         enabled: w,
@@ -261,13 +233,6 @@ pub fn build(c: &Config, st: &MenuState) -> Vec<Item> {
     m.push(Item::Separator);
     let s = st.can_open_settings;
     m.push(entry(
-        CMD_SHORTCUTS_PAGE,
-        t("Typing shortcuts…", "اختصارات الكتابة…"),
-        false,
-        false,
-        s,
-    ));
-    m.push(entry(
         CMD_SETTINGS,
         t("Settings…", "الإعدادات…"),
         false,
@@ -303,7 +268,6 @@ pub fn action(cmd: u32) -> Option<Action> {
         CMD_ARABIC => Action::Mode(true),
         CMD_LATIN => Action::Mode(false),
         CMD_WINDOWS_LATIN => Action::WindowsLatin,
-        CMD_SHORTCUTS_PAGE => Action::OpenSettings(Some("shortcuts")),
         CMD_SETTINGS => Action::OpenSettings(None),
         _ if apply(cmd, &mut Config::default()) => Action::Config,
         _ => return None,
@@ -313,9 +277,6 @@ pub fn action(cmd: u32) -> Option<Action> {
 /// Apply a config command to `c` (toggles flip, radios set). Returns false for an id that is not one.
 pub fn apply(cmd: u32, c: &mut Config) -> bool {
     match cmd {
-        _ if (CMD_DIALECT..CMD_DIALECT + DIALECTS.len() as u32).contains(&cmd) => {
-            c.dialect_profile = DIALECTS[(cmd - CMD_DIALECT) as usize].0.to_string();
-        }
         CMD_COMPLETIONS => c.predictive_completions ^= true,
         CMD_JOIN_AL => c.article_joining ^= true,
         CMD_PUNCTUATION => c.arabic_punctuation ^= true,
@@ -350,20 +311,20 @@ pub fn apply(cmd: u32, c: &mut Config) -> bool {
 
 /// The icon's tooltip: product, current mode, and how to switch.
 pub fn tooltip(arabic_mode: bool, toggle_hint: Option<&str>, arabic_ui: bool) -> String {
-    // What a click does comes first, then the key for Latin letters without leaving Type3arabi.
+    // What a click does comes first, then the key for Latin letters without leaving DarijaKeys.
     match (arabic_ui, arabic_mode, toggle_hint) {
         (false, true, Some(k)) => {
-            format!("Type3arabi · Arabic (ع) · Click: Latin keyboard · {k}: Latin letters")
+            format!("DarijaKeys · Arabic (ع) · Click: Latin keyboard · {k}: Latin letters")
         }
-        (false, true, None) => "Type3arabi · Arabic (ع) · Click: Latin keyboard".into(),
-        (false, false, Some(k)) => format!("Type3arabi · Latin letters (A) · Click or {k}: Arabic"),
-        (false, false, None) => "Type3arabi · Latin letters (A) · Click: Arabic".into(),
+        (false, true, None) => "DarijaKeys · Arabic (ع) · Click: Latin keyboard".into(),
+        (false, false, Some(k)) => format!("DarijaKeys · Latin letters (A) · Click or {k}: Arabic"),
+        (false, false, None) => "DarijaKeys · Latin letters (A) · Click: Arabic".into(),
         (true, true, Some(k)) => {
-            format!("اكتب عربي · عربي (ع) · نقرة: اللوحة اللاتينية · {k}: حروف لاتينية")
+            format!("DarijaKeys · عربي (ع) · نقرة: اللوحة اللاتينية · {k}: حروف لاتينية")
         }
-        (true, true, None) => "اكتب عربي · عربي (ع) · نقرة: اللوحة اللاتينية".into(),
-        (true, false, Some(k)) => format!("اكتب عربي · حروف لاتينية (A) · نقرة أو {k}: عربي"),
-        (true, false, None) => "اكتب عربي · حروف لاتينية (A) · نقرة: عربي".into(),
+        (true, true, None) => "DarijaKeys · عربي (ع) · نقرة: اللوحة اللاتينية".into(),
+        (true, false, Some(k)) => format!("DarijaKeys · حروف لاتينية (A) · نقرة أو {k}: عربي"),
+        (true, false, None) => "DarijaKeys · حروف لاتينية (A) · نقرة: عربي".into(),
     }
 }
 
@@ -379,8 +340,8 @@ pub fn left_click(arabic_mode: bool) -> Action {
 
 /// The Latin keyboard to hand over to, from the session's loaded keyboard layouts (raw HKLs):
 /// English first (any English layout), else the first non-Arabic one. Windows' hidden US layout
-/// under Arabic (0x04090401, the one Type3arabi runs on) is Arabic by language and never chosen.
-/// `None` = the user has no Latin keyboard: Type3arabi then switches to Latin letters instead.
+/// under Arabic (0x04090401, the one DarijaKeys runs on) is Arabic by language and never chosen.
+/// `None` = the user has no Latin keyboard: DarijaKeys then switches to Latin letters instead.
 pub fn latin_layout(loaded: &[usize]) -> Option<usize> {
     const ARABIC: usize = 0x01;
     const ENGLISH: usize = 0x09;
@@ -446,7 +407,7 @@ mod tests {
             }
         }
         walk(&menu, &mut ids);
-        assert_eq!(ids.len(), 3 + 7 + 5 + 4 + 2 + 2 + 2 + 1);
+        assert_eq!(ids.len(), 3 + 5 + 4 + 2 + 2 + 1 + 1);
         for id in ids {
             assert!(action(id).is_some(), "command {id} has no action");
         }
@@ -458,12 +419,10 @@ mod tests {
         let mut c = Config::default();
         let menu = build(&c, &st(true, false));
         assert!(checked(&menu, CMD_ARABIC) && !checked(&menu, CMD_LATIN));
-        assert!(checked(&menu, CMD_DIALECT)); // auto
         assert!(checked(&menu, CMD_ALLAH)); // shadda (default)
         assert!(checked(&menu, CMD_COMPLETIONS) && !checked(&menu, CMD_EASTERN_NUMERALS));
 
         for cmd in [
-            CMD_DIALECT + 1,
             CMD_EASTERN_NUMERALS,
             CMD_ALLAH + 3,
             CMD_RELAXED_HAMZA,
@@ -472,7 +431,6 @@ mod tests {
         ] {
             assert!(apply(cmd, &mut c));
         }
-        assert_eq!(c.dialect_profile, "LEV");
         assert_eq!(c.numerals, "eastern");
         assert_eq!(c.allah_form, "plain");
         assert_eq!(c.hamza, "relaxed");
@@ -481,7 +439,6 @@ mod tests {
         let back = Config::parse(&c.to_toml()).0;
         assert_eq!(back.to_toml(), c.to_toml());
         let menu = build(&back, &st(true, false));
-        assert!(checked(&menu, CMD_DIALECT + 1) && !checked(&menu, CMD_DIALECT));
         assert!(checked(&menu, CMD_EASTERN_NUMERALS) && checked(&menu, CMD_ALLAH + 3));
         // Toggles flip back.
         apply(CMD_EASTERN_NUMERALS, &mut c);
@@ -492,7 +449,7 @@ mod tests {
         );
     }
 
-    /// Regression (Owner 2026-12-04): a left click on ع gave Latin letters through Type3arabi, so the
+    /// Regression (Owner 2026-12-04): a left click on ع gave Latin letters through DarijaKeys, so the
     /// app kept Arabic's direction and caret. It must hand over to Windows' Latin keyboard.
     #[test]
     fn left_click_hands_over_to_the_windows_latin_keyboard() {
@@ -558,11 +515,11 @@ mod tests {
         assert!(!format!("{en:?}").contains("الإعدادات"));
         assert_eq!(
             tooltip(false, Some("Ctrl+Space"), false),
-            "Type3arabi · Latin letters (A) · Click or Ctrl+Space: Arabic"
+            "DarijaKeys · Latin letters (A) · Click or Ctrl+Space: Arabic"
         );
         assert_eq!(
             tooltip(true, Some("Ctrl+Space"), false),
-            "Type3arabi · Arabic (ع) · Click: Latin keyboard · Ctrl+Space: Latin letters"
+            "DarijaKeys · Arabic (ع) · Click: Latin keyboard · Ctrl+Space: Latin letters"
         );
         assert_eq!(toggle_hint("ShiftTap").as_deref(), Some("Shift"));
         assert_eq!(toggle_hint("none"), None);

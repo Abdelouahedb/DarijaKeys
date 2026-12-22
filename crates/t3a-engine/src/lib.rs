@@ -34,6 +34,7 @@ pub mod shortcuts;
 pub mod store;
 pub mod tashkeel;
 pub mod user;
+pub mod words;
 
 pub use config::Config;
 pub use dialect::{Dialect, Posterior};

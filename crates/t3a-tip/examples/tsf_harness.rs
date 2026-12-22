@@ -185,7 +185,7 @@ mod harness {
 
     /// File the stand-in Settings app writes when it is started.
     pub fn settings_marker(local_app_data: &std::path::Path) -> std::path::PathBuf {
-        local_app_data.join("Type3arabi").join("settings-opened")
+        local_app_data.join("KanmliKeyboard").join("settings-opened")
     }
 
     /// Our own popup: another process (e.g. an app using the installed Type3arabi) may have a
@@ -198,7 +198,7 @@ mod harness {
                 let h = FindWindowExW(
                     None,
                     after,
-                    w!("Type3arabi_CandidateWindow"),
+                    w!("DarijaKeys_CandidateWindow"),
                     PCWSTR::null(),
                 )
                 .ok()?;
@@ -287,7 +287,7 @@ mod harness {
         let _ = EndMenu();
     }
 
-    /// Right click: the real menu opens with the mode radios, four submenus, Typing shortcuts…,
+    /// Right click: the real menu opens with the mode radios, three submenus,
     /// Settings… and Hide, then closes cleanly.
     fn check_tray_menu(tm: &ITfThreadMgr) -> Result<(), String> {
         let b = tray_button(tm).ok_or("no tray button")?;
@@ -307,18 +307,17 @@ mod harness {
         let seen = MENU_SEEN.lock().unwrap().clone();
         println!("  tray menu: {seen:?}");
         // 0 Arabic, 1 Latin letters, 2 Latin keyboard (Windows), 3 sep,
-        // 4-7 Dialect/Typing/Diacritics/Learning, 8 sep, 9 Typing shortcuts…, 10 Settings…, 11 sep,
-        // 12 Hide this icon.
+        // 4-6 Typing/Diacritics/Learning, 7 sep, 8 Settings…, 9 sep, 10 Hide this icon.
         let subs: Vec<i32> = seen.iter().map(|l| l.3).collect();
-        let ok = seen.len() == 13
+        let ok = seen.len() == 11
             && seen[0].1
             && !seen[1].1
             && !seen[2].1
             && seen[2].0.starts_with("Latin keyboard (Windows)")
-            && subs == [0, 0, 0, 0, 7, 5, 7, 2, 0, 0, 0, 0, 0]
+            && subs == [0, 0, 0, 0, 5, 7, 2, 0, 0, 0, 0]
             && !seen[4].2
-            && !seen[10].2
-            && !seen[12].2;
+            && !seen[8].2
+            && !seen[10].2;
         if ok {
             Ok(())
         } else {
@@ -353,7 +352,7 @@ mod harness {
         Ok(())
     }
 
-    /// "Typing shortcuts…" starts Settings on that page; "Hide this icon" removes the button and
+    /// "Settings…" starts the Settings app; "Hide this icon" removes the button and
     /// writes `tray_icon = false`; turning it back on in config.toml brings it back at the next word.
     /// The mode is shared (docs/02 §10): a second "app" (another TSF thread with its own Type3arabi
     /// instance) follows a click on this thread's tray button, and back. This is the taskbar case:
@@ -501,7 +500,7 @@ mod harness {
         let marker = settings_marker(&local);
         let _ = std::fs::remove_file(&marker);
         let b = tray_button(tm).ok_or("no tray button")?;
-        unsafe { b.OnMenuSelect(50) }.map_err(|e| format!("Typing shortcuts…: {e}"))?;
+        unsafe { b.OnMenuSelect(51) }.map_err(|e| format!("Settings…: {e}"))?;
         let args = (0..250)
             .find_map(|_| {
                 pump();
@@ -510,7 +509,7 @@ mod harness {
             })
             .ok_or("Settings was not started")?;
         println!("  tray: Settings started with {args:?}");
-        if args.trim() != "--page shortcuts" {
+        if !args.trim().is_empty() {
             return Err(format!("Settings arguments {args:?}"));
         }
         unsafe { b.OnMenuSelect(60) }.map_err(|e| format!("Hide: {e}"))?;
@@ -518,7 +517,7 @@ mod harness {
         if tray_button(tm).is_some() {
             return Err("button still there after Hide".into());
         }
-        let cfg = local.join("Type3arabi").join("config.toml");
+        let cfg = local.join("KanmliKeyboard").join("config.toml");
         let text = std::fs::read_to_string(&cfg).map_err(|e| format!("config: {e}"))?;
         if !text.contains("tray_icon = false") {
             return Err("Hide did not write tray_icon = false".into());
@@ -738,10 +737,11 @@ mod harness {
             .0
             .to_engine_settings();
         let mut s = t3a_engine::session::Session::new(&engine, settings);
+        let words = t3a_engine::words::builtin();
         for ch in word.chars() {
             s.push(
                 t3a_engine::normalize::InputChar::new(ch),
-                &t3a_engine::NoUser,
+                &words,
             );
         }
         s.candidates()
@@ -783,10 +783,10 @@ mod harness {
         }
         // Never touch the real user's learning store: point %LOCALAPPDATA% at a fresh temp dir.
         let sandbox = std::env::temp_dir().join(format!("t3a-harness-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(sandbox.join("Type3arabi"));
+        let _ = std::fs::create_dir_all(sandbox.join("KanmliKeyboard"));
         // Learning off: scenarios must not depend on each other's commits (sticky choices).
         let _ = std::fs::write(
-            sandbox.join("Type3arabi").join("config.toml"),
+            sandbox.join("KanmliKeyboard").join("config.toml"),
             HARNESS_CONFIG,
         );
         std::env::set_var("LOCALAPPDATA", &sandbox);
@@ -917,7 +917,7 @@ mod harness {
                 .cast::<windows::Win32::UI::TextServices::ITfFnConfigure>()
                 .and_then(|f| f.GetDisplayName())
             {
-                Ok(name) if name == "Type3arabi Settings" => {}
+                Ok(name) if name == "DarijaKeys Settings" => {}
                 other => {
                     println!("FAIL: ITfFnConfigure: {other:?}");
                     return 4;
@@ -946,7 +946,7 @@ mod harness {
                 ("7'abar ", "خبر "), // U+062E U+0628 U+0631
                 ("Sout ", "صوت "),   // U+0635 U+0648 U+062A
                 ("d'aif ", "ضيف "),  // U+0636 U+064A U+0641
-                ("Talab ", "طلب "),  // U+0637 U+0644 U+0628
+                ("Talab ", "طالب "),  // U+0637 U+0627 U+0644 U+0628: the Maghrebi reading comes first
                 // Typing shortcuts from config.toml: the user's letter beats the preset; a word.
                 ("xaled ", "خالد "),       // U+062E U+0627 U+0644 U+062F
                 ("ya5 ", "يا أخي "),       // U+064A U+0627 U+0020 U+0623 U+062E U+064A
@@ -1104,7 +1104,7 @@ mod harness {
                 println!("FAIL: tray Settings/Hide: {e}");
                 failures += 1;
             } else {
-                println!("PASS tray: Typing shortcuts… opens Settings there; Hide; back on");
+                println!("PASS tray: Settings… opens Settings; Hide; back on");
             }
 
             if let Err(e) = check_click_hands_off(&tm) {

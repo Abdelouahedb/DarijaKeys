@@ -1,5 +1,4 @@
 @echo off
 cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\Focus.ps1" Disable
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Setup.ps1 DisableFocus
 pause
-

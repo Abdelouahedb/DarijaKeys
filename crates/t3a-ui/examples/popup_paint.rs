@@ -31,7 +31,7 @@ fn main() {
     let list = |r: &[(&str, bool)], hl: usize| {
         PopupModel::List(ListModel {
             latin: "mar7aba".into(),
-            badge: Some("شامي".into()),
+            badge: Some("مغربي".into()),
             rows: rows(r),
             highlighted: hl,
             footer: Footer::Hints,
@@ -50,6 +50,23 @@ fn main() {
                 ],
                 0,
             ),
+        ),
+        (
+            "list-paging",
+            PopupModel::List(ListModel {
+                latin: "ghadi".into(),
+                badge: Some("مغربي".into()),
+                rows: vec![
+                    Row { text: "غادي".into(), marker: RowMarker::None, rtl: true },
+                    Row { text: "غدي".into(), marker: RowMarker::None, rtl: true },
+                    Row { text: "غادية".into(), marker: RowMarker::Completion, rtl: true },
+                    Row { text: "وعليكم السلام ورحمة الله تعالى وبركاته يا أخي العزيز الكريم الغالي".into(), marker: RowMarker::Custom, rtl: true },
+                    Row { text: "ghadi".into(), marker: RowMarker::RawLatin, rtl: false },
+                ],
+                highlighted: 0,
+                footer: Footer::Paging { page: 1, pages: 3 },
+                settings: true,
+            }),
         ),
         // Regression: an empty row crashed DrawTextW (0xC000041D in the host).
         (

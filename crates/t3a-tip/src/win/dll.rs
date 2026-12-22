@@ -204,12 +204,21 @@ pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
                 Err(e) => return e.code(),
             };
         let desc: Vec<u16> = PROFILE_DESCRIPTION.encode_utf16().collect();
+        // Windows caches keyboard icons by file. A PC whose cache still held the icon of an earlier build
+        // got the DK icon in a file of its own: keep using that one where it exists.
+        let icons = dll_path()
+            .map(|p| p.with_file_name("DarijaKeysIcons.dll"))
+            .filter(|p| p.is_file())
+            .map_or_else(
+                || path.clone(),
+                |p| p.to_string_lossy().encode_utf16().collect(),
+            );
         if let Err(e) = mgr.RegisterProfile(
             &CLSID_TYPE3ARABI_TIP,
             LANGID,
             &GUID_PROFILE_TYPE3ARABI,
             &desc,
-            &path,
+            &icons,
             // Negative = resource ID (SampleIME convention): the brand icon embedded by build.rs.
             (-IDI_BRAND) as u32,
             HKL::default(),

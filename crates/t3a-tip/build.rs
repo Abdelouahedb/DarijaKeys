@@ -3,22 +3,48 @@
 //! in Microsoft's black-and-white IME icon style (`res/make_icons.py`), and VERSIONINFO from the crate version.
 
 fn main() {
+    // windres insists on a C preprocessor, which a Rust-only GNU toolchain does not have. The .rc below
+    // has nothing to preprocess, so this program stands in for it: print the file, unchanged.
+    if std::env::var_os(PREPROCESS).is_some() {
+        let file = std::env::args().next_back().unwrap();
+        std::io::Write::write_all(&mut std::io::stdout(), &std::fs::read(file).unwrap()).unwrap();
+        return;
+    }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=res");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
     let rc = version_rc(
-        "Type3arabi Arabic keyboard (TSF text input processor)",
-        "t3a_tip.dll",
+        "DarijaKeys Moroccan Darija keyboard",
+        "Kanmli.dll",
         0x2, // VFT_DLL
     );
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("t3a_tip.rc");
     std::fs::write(&out, rc).unwrap();
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        let obj = out.with_extension("o");
+        let status = std::process::Command::new("windres")
+            .env(PREPROCESS, "1")
+            .arg("--preprocessor")
+            .arg(std::env::current_exe().unwrap())
+            .args(["--target=pe-x86-64", "-i"])
+            .arg(&out)
+            .arg("-o")
+            .arg(&obj)
+            .status()
+            .expect("windres (mingw-w64 binutils) must be on PATH");
+        assert!(status.success(), "windres failed");
+        println!("cargo:rustc-link-arg-cdylib={}", obj.display());
+        return;
+    }
     embed_resource::compile_for_everything(&out, embed_resource::NONE)
         .manifest_optional()
         .unwrap();
 }
+
+/// Set while this program runs as windres' preprocessor.
+const PREPROCESS: &str = "DARIJAKEYS_RC_PREPROCESS";
 
 /// Absolute path of `res/<name>` as rc.exe wants it: no `\\?\` prefix, backslashes escaped.
 fn res(name: &str) -> String {
@@ -58,13 +84,13 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Type3arabi"
+      VALUE "CompanyName", "DarijaKeys"
       VALUE "FileDescription", "{description}"
       VALUE "FileVersion", "{version}"
       VALUE "InternalName", "{file}"
-      VALUE "LegalCopyright", "© 2026 Hassan Obaida. Apache-2.0"
+      VALUE "LegalCopyright", "© 2026 Hassan Obaida and contributors. Apache-2.0"
       VALUE "OriginalFilename", "{file}"
-      VALUE "ProductName", "Type3arabi"
+      VALUE "ProductName", "DarijaKeys"
       VALUE "ProductVersion", "{version}"
     END
   END

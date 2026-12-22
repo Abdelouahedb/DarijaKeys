@@ -386,6 +386,16 @@ fn eval(args: &[String]) -> i32 {
             strip_marks(s)
         }
     };
+    // `--words`: with the shipped Darija word list under the engine, as in the keyboard.
+    let words = if args.iter().any(|a| a == "--words") {
+        t3a_engine::words::builtin()
+    } else {
+        MemoryUser::new()
+    };
+    // `--prefix N`: leave the last N letters untyped (is the word already offered as a completion?).
+    let cut: usize = arg_value(args, "--prefix")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     let mut s = Session::new(&engine, settings());
     let mut per: BTreeMap<String, (u32, u32, u32, f64)> = BTreeMap::new(); // n, top1, hitk, mrr
     let mut misses = Vec::new();
@@ -399,8 +409,12 @@ fn eval(args: &[String]) -> i32 {
             };
             s.reset();
             s.set_dialect(pi);
-            for ch in r.arabizi.chars() {
-                s.push(InputChar::new(ch), &NoUser);
+            let len = r.arabizi.chars().count();
+            if cut > 0 && len < cut + 3 {
+                continue;
+            }
+            for ch in r.arabizi.chars().take(len - cut) {
+                s.push(InputChar::new(ch), &words);
             }
             let bases: Vec<String> = s.candidates().items.iter().map(|c| fold(&c.text)).collect();
             let expected: Vec<String> = r.expected.iter().map(|e| fold(e)).collect();

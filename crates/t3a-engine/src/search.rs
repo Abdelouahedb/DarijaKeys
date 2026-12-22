@@ -453,6 +453,114 @@ pub struct SearchQuery<'a> {
     pub initial_emph: Option<char>,
 }
 
+/// Completions (docs/03 §5.6.2): the most likely longer words that start with a reading of the whole
+/// buffer. Best-first over the trie: `max_q` bounds every word below a node, so a small node budget
+/// reaches the frequent words instead of whatever comes first in letter order.
+fn complete(
+    lattice: &TrieLattice,
+    query: &SearchQuery<'_>,
+    nodes: &[Node],
+    words: &[t3a_data::WordRec],
+    exact: &[Candidate],
+) -> Vec<Candidate> {
+    #[derive(PartialEq)]
+    struct Open {
+        bound: f32,
+        g: f32,
+        node: u32,
+        extra: u8,
+    }
+    impl Eq for Open {}
+    impl Ord for Open {
+        fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+            self.bound
+                .total_cmp(&o.bound)
+                .then_with(|| o.node.cmp(&self.node))
+        }
+    }
+    impl PartialOrd for Open {
+        fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(o))
+        }
+    }
+
+    let (params, pi) = (query.params, query.pi);
+    let n = query.syms.len();
+    if n < params.min_completion_len || params.k_completion == 0 {
+        return Vec::new();
+    }
+    let Some(col) = lattice.columns.get(n) else {
+        return Vec::new();
+    };
+    let bound = |g: f32, node: u32, extra: u8| {
+        g + params.lambda_lm * dequantize_lp(nodes[node as usize].max_q)
+            - params.gamma_completion * extra as f32
+    };
+    let mut open: std::collections::BinaryHeap<Open> = col
+        .states
+        .iter()
+        .take(params.m_completion_seeds)
+        .map(|s| Open {
+            bound: bound(s.g, s.node, 0),
+            g: s.g,
+            node: s.node,
+            extra: 0,
+        })
+        .collect();
+    let mut found: Vec<(f32, u32)> = Vec::new();
+    for _ in 0..params.completion_node_budget {
+        let Some(at) = open.pop() else { break };
+        let node = &nodes[at.node as usize];
+        // Node flag 2: never offered as a completion (data/seed/no_complete.tsv).
+        if at.extra > 0 && node.word > 0 && (node.flags & 2) == 0 {
+            let idx = node.word - 1;
+            let q = words[idx as usize].q;
+            let score = at.g
+                + params.lambda_lm
+                    * (dialect_mixture_lm(q, pi, params.unseen_dialect_lp)
+                        + distinct_prior(q, pi, params))
+                - params.gamma_completion * at.extra as f32;
+            match found.iter_mut().find(|f| f.1 == idx) {
+                Some(f) => f.0 = f.0.max(score),
+                None => found.push((score, idx)),
+            }
+        }
+        let children = node.first_child as usize..node.first_child as usize + node.child_count as usize;
+        if at.extra < 6 && children.end <= nodes.len() {
+            for c in children {
+                open.push(Open {
+                    bound: bound(at.g, c as u32, at.extra + 1),
+                    g: at.g,
+                    node: c as u32,
+                    extra: at.extra + 1,
+                });
+            }
+        }
+    }
+    let mut out: Vec<Candidate> = found
+        .into_iter()
+        .filter_map(|(score, idx)| {
+            let surface = query.data.string(words[idx as usize].surface).ok()?;
+            let base = crate::arabic::strip_marks(surface);
+            if exact.iter().any(|c| c.base == base) {
+                return None;
+            }
+            let score = score + params.lambda_usr * query.user.usr(query.key, &base);
+            Some(Candidate {
+                word: Some(idx),
+                text: display::style_sacred(surface, query.settings.allah_form),
+                base,
+                kind: CandidateKind::Completion,
+                score,
+                hyp: None,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.text.cmp(&b.text)));
+    out.truncate(params.k_completion);
+    out
+}
+
 /// Run full trie search over `syms`.
 pub fn search_trie(lattice: &mut TrieLattice, query: &SearchQuery<'_>) -> SearchResult {
     let data = query.data;
@@ -773,62 +881,7 @@ pub fn search_trie(lattice: &mut TrieLattice, query: &SearchQuery<'_>) -> Search
     });
     scored_exact.truncate(params.k_exact);
 
-    // Completions (docs/03 §5.6.2)
-    let mut completions = Vec::new();
-    if n >= params.min_completion_len {
-        if let Some(col_n) = lattice.columns.get(n) {
-            for state in col_n.states.iter().take(params.m_completion_seeds) {
-                let mut budget = params.completion_node_budget / params.m_completion_seeds.max(1);
-                let mut queue = std::collections::VecDeque::new();
-                queue.push_back((state.node, 0u8));
-
-                while let Some((curr_node, extra_depth)) = queue.pop_front() {
-                    if budget == 0 || extra_depth >= 6 {
-                        break;
-                    }
-                    budget -= 1;
-
-                    let node_ref = &nodes[curr_node as usize];
-                    if extra_depth > 0 && node_ref.word > 0 && (node_ref.flags & 2) == 0 {
-                        let w_idx = node_ref.word - 1;
-                        let w_rec = &words[w_idx as usize];
-                        let surf = data.string(w_rec.surface).unwrap_or("");
-                        let base = crate::arabic::strip_marks(surf);
-
-                        // Don't duplicate exact words
-                        if !scored_exact.iter().any(|c| c.base == base) {
-                            let lm = dialect_mixture_lm(w_rec.q, pi, params.unseen_dialect_lp)
-                                + distinct_prior(w_rec.q, pi, params);
-                            let score = state.g + params.lambda_lm * lm
-                                - params.gamma_completion * (extra_depth as f32);
-
-                            let mut text = surf.to_string();
-                            text = display::style_sacred(&text, settings.allah_form);
-                            completions.push(Candidate {
-                                word: Some(w_idx),
-                                text,
-                                base,
-                                kind: CandidateKind::Completion,
-                                score,
-                                hyp: None,
-                            });
-                        }
-                    }
-
-                    // Enqueue children
-                    let start = node_ref.first_child as usize;
-                    let end = start + node_ref.child_count as usize;
-                    if end <= nodes.len() {
-                        for c_idx in start..end {
-                            queue.push_back((c_idx as u32, extra_depth + 1));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    completions.sort_by(|a, b| b.score.total_cmp(&a.score));
-    completions.truncate(params.k_completion);
+    let completions = complete(lattice, query, nodes, words, &scored_exact);
 
     // OOV candidates (unconstrained beam)
     let chlm = data.chlm().ok().and_then(crate::charlm::CharLm::new);
@@ -883,7 +936,10 @@ pub fn search_trie(lattice: &mut TrieLattice, query: &SearchQuery<'_>) -> Search
     let mut all = lead;
     all.extend(scored_exact);
     all.extend(oov_cands);
-    all.extend(completions);
+    // Completions go on the first page, below the best full readings: after all of them (up to 14
+    // rows) nobody ever saw one.
+    let at = params.completion_row.min(all.len());
+    all.splice(at..at, completions);
 
     SearchResult {
         candidates: all,

@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
     CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetDC,
     GetMonitorInfoW, GetStockObject, GetTextExtentPoint32W, InvalidateRect, MonitorFromPoint,
-    ReleaseDC, RoundRect, SelectObject, SetBkMode, SetTextColor, DRAW_TEXT_FORMAT, DT_CENTER,
+    ReleaseDC, RoundRect, SelectObject, SetBkMode, SetTextColor, DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS,
     DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_RTLREADING, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK,
     FONT_CHARSET, FONT_CLIP_PRECISION, FONT_OUTPUT_PRECISION, FONT_QUALITY, FW_NORMAL, FW_SEMIBOLD,
     HDC, HFONT, MONITORINFO, MONITOR_DEFAULTTONEAREST, NULL_BRUSH, NULL_PEN, PAINTSTRUCT, PS_SOLID,
@@ -40,14 +40,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowLongPtrW, IsWindow,
     LoadCursorW, PostMessageW, RegisterClassExW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     UnregisterClassW, CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HWND_TOPMOST,
-    IDC_ARROW, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WM_APP, WM_CAPTURECHANGED,
+    IDC_ARROW, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WM_APP, WM_CAPTURECHANGED, WM_DPICHANGED,
     WM_ERASEBKGND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
     WM_PAINT, WM_SETTINGCHANGE, WNDCLASSEXW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_POPUP,
 };
 
 static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
-const WINDOW_CLASS: PCWSTR = w!("Type3arabi_CandidateWindow");
+const WINDOW_CLASS: PCWSTR = w!("DarijaKeys_CandidateWindow");
 /// Private message of our window class: see `PopupWindow::post_marker`.
 const WM_T3A_PUMPED: u32 = WM_APP + 0x3A;
 
@@ -111,6 +111,14 @@ enum Hit {
 struct PopupState {
     model: PopupModel,
     theme: Theme,
+    /// A theme forced in the settings; `None` follows Windows.
+    forced_theme: Option<Theme>,
+    /// Font family, NUL-terminated.
+    family: Vec<u16>,
+    /// Size of the suggestions at 96 DPI.
+    row_font: f32,
+    /// Windows 11 rounds the window and draws its border.
+    dwm_frame: bool,
     dpi: u32,
     /// Clickable rectangles recorded by the last paint.
     targets: Vec<(RECT, Hit)>,
@@ -179,7 +187,7 @@ impl PopupWindow {
             let hwnd = CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 WINDOW_CLASS,
-                w!("Type3arabi Candidates"),
+                w!("DarijaKeys suggestions"),
                 WS_POPUP | WS_CLIPSIBLINGS,
                 0,
                 0,
@@ -194,6 +202,10 @@ impl PopupWindow {
             let state = Box::new(RefCell::new(PopupState {
                 model: PopupModel::Hidden,
                 theme: system_theme(),
+                forced_theme: None,
+                family: wide("Segoe UI"),
+                row_font: ROW_FONT,
+                dwm_frame: round_corners(hwnd),
                 dpi: GetDpiForWindow(hwnd).max(96),
                 targets: Vec::new(),
                 handler: None,
@@ -211,10 +223,28 @@ impl PopupWindow {
         }
     }
 
-    /// Override the theme that follows Windows (screenshots, tests).
+    /// Override the theme that follows Windows (settings, screenshots, tests).
     pub fn set_theme(&mut self, theme: Theme) {
         if let Ok(mut s) = self.state.try_borrow_mut() {
+            s.forced_theme = Some(theme);
             s.theme = theme;
+        }
+    }
+
+    /// Apply the `[appearance]` settings: theme (`None` = like Windows), font family and the size of
+    /// the suggestions at 96 DPI. Cheap when nothing changed, so it may run before every `show`.
+    pub fn set_appearance(&mut self, theme: Option<Theme>, family: &str, row_font: f32) {
+        if let Ok(mut s) = self.state.try_borrow_mut() {
+            if s.forced_theme != theme {
+                s.forced_theme = theme;
+                s.theme = theme.unwrap_or_else(system_theme);
+            }
+            s.row_font = row_font.clamp(12.0, 32.0);
+            let same = s.family.iter().copied().eq(family.encode_utf16().chain([0]));
+            // LOGFONT holds 31 characters and the terminator.
+            if !same && !family.is_empty() && family.encode_utf16().count() < 32 {
+                s.family = wide(family);
+            }
         }
     }
 
@@ -270,11 +300,17 @@ impl PopupWindow {
             self.hide();
             return;
         }
+        // The monitor being typed on decides the scale: the window may have been created on another one.
+        // (Virtualized for apps that are not per-monitor aware, exactly as their own windows are.)
+        let dpi = monitor_dpi(anchor.2, anchor.3);
         let (width, height) = {
             let Ok(mut s) = self.state.try_borrow_mut() else {
                 return;
             };
             s.model = model;
+            if let Some(dpi) = dpi {
+                s.dpi = dpi;
+            }
             s.size()
         };
         let (_anchor_left, anchor_top, anchor_right, anchor_bottom) = anchor;
@@ -330,7 +366,45 @@ impl PopupWindow {
 // ---------------------------------------------------------------------------------------------
 // GDI helpers (all callers hold a valid DC)
 
-unsafe fn font(px: i32, weight: i32) -> HFONT {
+/// `s` as a NUL-terminated wide string.
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+/// Effective DPI of the monitor at a screen point.
+fn monitor_dpi(x: i32, y: i32) -> Option<u32> {
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    let (mut dx, mut dy) = (0u32, 0u32);
+    // SAFETY: plain queries; both out pointers are valid.
+    unsafe {
+        let m = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).ok()?;
+    }
+    (dx >= 96).then_some(dx)
+}
+
+/// Ask Windows 11 for small rounded corners. False on Windows 10, which keeps square ones.
+fn round_corners(hwnd: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUNDSMALL,
+    };
+    let pref = DWMWCP_ROUNDSMALL;
+    // SAFETY: our own live window; the attribute is a 4-byte enum.
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            std::ptr::from_ref(&pref).cast(),
+            std::mem::size_of_val(&pref) as u32,
+        )
+        .is_ok()
+    }
+}
+
+/// Size of the suggestions at 96 DPI unless the settings say otherwise.
+const ROW_FONT: f32 = 18.0;
+
+unsafe fn font(family: &[u16], px: i32, weight: i32) -> HFONT {
     CreateFontW(
         -px,
         0,
@@ -347,7 +421,7 @@ unsafe fn font(px: i32, weight: i32) -> HFONT {
         FONT_CLIP_PRECISION(0),
         FONT_QUALITY(5), // CLEARTYPE_QUALITY
         0u32,
-        w!("Segoe UI"),
+        PCWSTR(family.as_ptr()),
     )
 }
 
@@ -455,12 +529,17 @@ impl PopupState {
         metrics::scale(v, self.dpi).round() as i32
     }
 
+    /// Row height at 96 DPI: grows with the font.
+    fn row_h(&self) -> i32 {
+        self.px(metrics::ROW_H * (self.row_font / ROW_FONT).max(0.8))
+    }
+
     /// Window size for the current model.
     fn size(&self) -> (i32, i32) {
         match &self.model {
             PopupModel::List(list) => {
                 let header = self.px(metrics::HEADER_H);
-                let rows = list.rows.len() as i32 * self.px(metrics::ROW_H);
+                let rows = list.rows.len() as i32 * self.row_h();
                 let footer = match list.footer {
                     Footer::Hidden => 0,
                     _ => self.px(metrics::FOOTER_H),
@@ -469,7 +548,7 @@ impl PopupState {
                 // SAFETY: screen DC acquired and released here; fonts deleted.
                 let widest = unsafe {
                     let dc = GetDC(None);
-                    let f = font(self.px(18.0), FW_SEMIBOLD.0 as i32);
+                    let f = font(&self.family, self.px(self.row_font), FW_SEMIBOLD.0 as i32);
                     let old = SelectObject(dc, f.into());
                     let w = list
                         .rows
@@ -485,7 +564,7 @@ impl PopupState {
                 let width = (widest + self.px(2.0 * metrics::PAD_X + 40.0))
                     .max(self.px(300.0)) // fits the keycap hint row
                     .min(self.px(metrics::MAX_WIDTH));
-                (width, header + rows + footer + 2)
+                (width, header + rows + footer + self.px(4.0))
             }
             PopupModel::Tashkeel(_) => (
                 self.px(tk::WIDTH),
@@ -514,7 +593,9 @@ impl PopupState {
         let bmp = CreateCompatibleBitmap(hdc, width, height);
         let old_bmp = SelectObject(dc, bmp.into());
         fill(dc, rc, self.theme.bg);
-        round(dc, rc, 0, None, Some(self.theme.border));
+        if !self.dwm_frame {
+            round(dc, rc, 0, None, Some(self.theme.border));
+        }
         SetBkMode(dc, TRANSPARENT);
         self.targets.clear();
 
@@ -592,9 +673,10 @@ impl PopupState {
     unsafe fn paint_list(&mut self, dc: HDC, width: i32, list: &ListModel) {
         let th = self.theme;
         let pad = self.px(metrics::PAD_X);
-        let f_small = font(self.px(12.0), FW_NORMAL.0 as i32);
-        let f_row = font(self.px(18.0), FW_SEMIBOLD.0 as i32);
-        let f_mark = font(self.px(11.0), FW_NORMAL.0 as i32);
+        let f_small = font(&self.family, self.px(12.0), FW_NORMAL.0 as i32);
+        let f_row = font(&self.family, self.px(self.row_font), FW_SEMIBOLD.0 as i32);
+        let f_latin = font(&self.family, self.px(self.row_font * 0.85), FW_NORMAL.0 as i32);
+        let f_mark = font(&self.family, self.px(11.0), FW_NORMAL.0 as i32);
         let old_font = SelectObject(dc, f_small.into());
 
         // Header: Settings tab (left corner), Latin buffer, dialect badge (right)
@@ -603,6 +685,20 @@ impl PopupState {
         if list.settings {
             latin_left = self.paint_settings_tab(dc, header_h).right + self.px(8.0);
         }
+        let mut latin_right = width - pad;
+        if let Some(badge) = &list.badge {
+            let pill = RECT {
+                left: width - self.px(6.0) - extent(dc, badge) - self.px(14.0),
+                top: self.px(4.0),
+                right: width - self.px(6.0),
+                bottom: header_h - self.px(3.0),
+            };
+            let radius = pill.bottom - pill.top;
+            round(dc, pill, radius, Some(blend(th.accent, th.bg, 0.12)), None);
+            SetTextColor(dc, to_colorref(blend(th.accent, th.text, 0.6)));
+            draw(dc, badge, pill, DT_CENTER | DT_VCENTER | DT_RTLREADING);
+            latin_right = pill.left - self.px(6.0);
+        }
         SetTextColor(dc, to_colorref(th.secondary));
         draw(
             dc,
@@ -610,27 +706,14 @@ impl PopupState {
             RECT {
                 left: latin_left,
                 top: 0,
-                right: width / 2,
+                right: latin_right,
                 bottom: header_h,
             },
-            DT_LEFT | DT_VCENTER,
+            DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
         );
-        if let Some(badge) = &list.badge {
-            draw(
-                dc,
-                &format!("[ {badge} ]"),
-                RECT {
-                    left: width / 2,
-                    top: 0,
-                    right: width - pad,
-                    bottom: header_h,
-                },
-                DT_RIGHT | DT_VCENTER | DT_RTLREADING,
-            );
-        }
 
         // Rows
-        let row_h = self.px(metrics::ROW_H);
+        let row_h = self.row_h();
         let mut y = header_h;
         for (idx, row) in list.rows.iter().enumerate() {
             let row_rc = RECT {
@@ -639,17 +722,33 @@ impl PopupState {
                 right: width - 1,
                 bottom: y + row_h,
             };
+            // The word as typed is a different kind of choice: set it apart from the Arabic ones.
+            if idx > 0 && row.marker == RowMarker::RawLatin {
+                let line = RECT {
+                    left: pad,
+                    top: y,
+                    right: width - pad,
+                    bottom: y + 1,
+                };
+                fill(dc, line, blend(th.border, th.bg, 0.7));
+            }
             if idx == list.highlighted {
-                fill(dc, row_rc, blend(th.accent, th.bg, 0.12));
+                let sel = RECT {
+                    left: self.px(4.0),
+                    top: y + self.px(1.0),
+                    right: width - self.px(4.0),
+                    bottom: y + row_h - self.px(1.0),
+                };
+                let radius = self.px(8.0);
+                round(dc, sel, radius, Some(blend(th.accent, th.bg, 0.14)), None);
                 let bar = self.px(metrics::ACCENT_BAR);
-                fill(
-                    dc,
-                    RECT {
-                        left: width - 1 - bar,
-                        ..row_rc
-                    },
-                    th.accent,
-                );
+                let mark = RECT {
+                    left: sel.right - self.px(2.0) - bar,
+                    top: sel.top + row_h / 4,
+                    right: sel.right - self.px(1.0),
+                    bottom: sel.bottom - row_h / 4,
+                };
+                round(dc, mark, bar, Some(th.accent), None);
             }
             let marker = match row.marker {
                 RowMarker::Completion => "\u{22EF}",
@@ -669,8 +768,14 @@ impl PopupState {
                 },
                 DT_LEFT | DT_VCENTER,
             );
-            SelectObject(dc, f_row.into());
-            SetTextColor(dc, to_colorref(th.text));
+            let latin = row.marker == RowMarker::RawLatin;
+            SelectObject(dc, if latin { f_latin } else { f_row }.into());
+            // A completion is a longer word than what was typed: greyer than the full readings.
+            let quiet = row.marker == RowMarker::Completion && idx != list.highlighted;
+            SetTextColor(
+                dc,
+                to_colorref(if quiet { blend(th.text, th.secondary, 0.35) } else { th.text }),
+            );
             let text_rc = RECT {
                 left: pad + self.px(24.0),
                 right: width - pad - self.px(metrics::ACCENT_BAR),
@@ -681,7 +786,7 @@ impl PopupState {
             } else {
                 DT_LEFT | DT_VCENTER
             };
-            draw(dc, &row.text, text_rc, flags);
+            draw(dc, &row.text, text_rc, flags | DT_END_ELLIPSIS);
             self.targets.push((row_rc, Hit::Row(idx)));
             y += row_h;
         }
@@ -697,17 +802,21 @@ impl PopupState {
         SetTextColor(dc, to_colorref(th.secondary));
         match list.footer {
             Footer::Hints => self.draw_hints(dc, &LIST_HINTS, footer_rc, f_mark, f_mark),
-            Footer::Paging { page, pages } => draw(
-                dc,
-                &format!("{page}/{pages} \u{25BE}"),
-                footer_rc,
-                DT_CENTER | DT_VCENTER,
-            ),
+            // The page counter keeps to the left; the two main keys stay visible beside it.
+            Footer::Paging { page, pages } => {
+                let count = format!("{page} / {pages}  \u{25BE}");
+                draw(dc, &count, footer_rc, DT_LEFT | DT_VCENTER);
+                let area = RECT {
+                    left: footer_rc.left + extent(dc, &count) + self.px(8.0),
+                    ..footer_rc
+                };
+                self.draw_hints(dc, &LIST_HINTS[..2], area, f_mark, f_mark);
+            }
             Footer::Hidden => {}
         }
 
         SelectObject(dc, old_font);
-        for f in [f_small, f_row, f_mark] {
+        for f in [f_small, f_row, f_latin, f_mark] {
             let _ = DeleteObject(f.into());
         }
     }
@@ -756,11 +865,11 @@ impl PopupState {
     unsafe fn paint_tashkeel(&mut self, dc: HDC, width: i32, t: &TashkeelModel) {
         let th = self.theme;
         let pad = self.px(metrics::PAD_X);
-        let f_chip = font(self.px(13.0), FW_NORMAL.0 as i32);
-        let f_word = font(self.px(tk::WORD_FONT), FW_SEMIBOLD.0 as i32);
-        let f_mark = font(self.px(30.0), FW_NORMAL.0 as i32);
-        let f_name = font(self.px(11.0), FW_NORMAL.0 as i32);
-        let f_key = font(self.px(11.0), FW_SEMIBOLD.0 as i32);
+        let f_chip = font(&self.family, self.px(13.0), FW_NORMAL.0 as i32);
+        let f_word = font(&self.family, self.px(tk::WORD_FONT), FW_SEMIBOLD.0 as i32);
+        let f_mark = font(&self.family, self.px(30.0), FW_NORMAL.0 as i32);
+        let f_name = font(&self.family, self.px(11.0), FW_NORMAL.0 as i32);
+        let f_key = font(&self.family, self.px(11.0), FW_SEMIBOLD.0 as i32);
         let old_font = SelectObject(dc, f_chip.into());
 
         // 1. Top bar: "clear all" button (left), quick-pick chips (right, RTL)
@@ -1204,6 +1313,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             LRESULT(0)
         }
+        // `show` sizes and scales the window itself; the default handling would resize it again.
+        WM_DPICHANGED => LRESULT(0),
         WM_SETTINGCHANGE => {
             // lParam names the changed area; "ImmersiveColorSet" = light/dark app mode switched.
             let area = PCWSTR(lparam.0 as *const u16);
@@ -1212,7 +1323,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 && area.to_string().ok().as_deref() == Some("ImmersiveColorSet")
             {
                 if let Ok(mut s) = (*ptr).try_borrow_mut() {
-                    s.theme = system_theme();
+                    s.theme = s.forced_theme.unwrap_or_else(system_theme);
                 }
                 let _ = InvalidateRect(Some(hwnd), None, false);
             }

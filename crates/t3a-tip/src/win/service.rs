@@ -109,10 +109,14 @@ fn user_store() -> Option<Arc<UserStore>> {
         .get_or_init(|| {
             let dir = t3a_paths::user_store_dir();
             let read_only = t3a_paths::is_app_container();
-            UserStore::open(&dir, read_only)
-                .or_else(|_| UserStore::open(&dir, true))
+            // Up to v0.1.1 every plain Space was journaled like an explicit pick: read those as weak votes.
+            UserStore::open_with(&dir, read_only, true)
+                .or_else(|_| UserStore::open_with(&dir, true, true))
                 .ok()
-                .map(Arc::new)
+                .map(|store| {
+                    store.set_defaults(Some(t3a_engine::words::builtin()));
+                    Arc::new(store)
+                })
         })
         .clone()
 }
@@ -666,7 +670,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                     key_sink = km.AdviseKeyEventSink(tid, &sink, true).is_ok();
                     if use_ctrl_space {
                         let guid = GUID::from_u128(GUID_PRESERVED_TOGGLE);
-                        let desc = utf16("Type3arabi Arabic/Latin");
+                        let desc = utf16("DarijaKeys Arabic/Latin");
                         preserved = km.PreserveKey(tid, &guid, &toggle_key(), &desc).is_ok();
                     }
                 }
@@ -1043,7 +1047,7 @@ impl ITfDisplayAttributeProvider_Impl for TextService_Impl {
 impl ITfFunction_Impl for TextService_Impl {
     fn GetDisplayName(&self) -> windows::core::Result<windows::core::BSTR> {
         guard(Err(E_FAIL.into()), || {
-            Ok(windows::core::BSTR::from("Type3arabi Settings"))
+            Ok(windows::core::BSTR::from("DarijaKeys Settings"))
         })
     }
 }
@@ -1211,22 +1215,35 @@ impl TrayOwner for TextService_Impl {
     }
 }
 
-/// Start the Settings app installed next to this DLL (`<install>\x64\t3a_tip.dll` →
-/// `<install>\Type3arabi Settings.exe`), on `page` if given (`--page shortcuts`). Runs in the
-/// configuring process, never on the key path.
+/// Start the Settings app if one is installed next to this DLL (`Type3arabi Settings.exe`), on `page`
+/// if given. DarijaKeys ships none: its settings are `config.toml`, opened in Notepad (written with the
+/// current values first if it does not exist). Runs in the configuring process, never on the key path.
 fn open_settings_app(page: Option<&str>) -> bool {
     let Some(dll) = dll::dll_path() else {
         return false;
     };
-    let Some(exe) = dll
+    let app = dll
         .ancestors()
         .skip(1)
         .take(2)
         .map(|d| d.join("Type3arabi Settings.exe"))
-        .find(|p| p.is_file())
-    else {
+        .find(|p| p.is_file());
+    if let Some(exe) = app {
+        return start_process(&exe, &page.map(|p| format!(" --page {p}")).unwrap_or_default());
+    }
+    let path = t3a_paths::config_path();
+    if !path.is_file() && save_config(&load_config().0).is_none() {
+        return false;
+    }
+    let Some(windir) = std::env::var_os("SystemRoot") else {
         return false;
     };
+    let notepad = std::path::Path::new(&windir).join("System32").join("notepad.exe");
+    start_process(&notepad, &format!(" \"{}\"", path.display()))
+}
+
+/// Start `exe` with the raw command-line tail `args`, in the program's own folder.
+fn start_process(exe: &std::path::Path, args: &str) -> bool {
     // CreateProcessW, not ShellExecuteW: this runs on the host app's UI thread, and the shell path
     // (COM, associations) took ~0.3 s there — a visible freeze of the app being typed in, longer when
     // the shell is busy. No handles are inherited from the host.
@@ -1239,8 +1256,7 @@ fn open_settings_app(page: Option<&str>) -> bool {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
-    let page = page.map(|p| format!(" --page {p}")).unwrap_or_default();
-    let mut cmd: Vec<u16> = format!("\"{}\"{page}", exe.display())
+    let mut cmd: Vec<u16> = format!("\"{}\"{args}", exe.display())
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
@@ -1887,6 +1903,8 @@ impl TextService_Impl {
             let top = list.items.first().map(|c| c.text.clone());
             let picked_base = list.items.get(idx).map(|c| c.text.clone());
             let list_key = list.key.clone();
+            // Opening the tashkeel editor on a word is as explicit as picking it from the list.
+            let explicit = idx > 0 || s.tashkeel.is_some();
             let (text, key, base, trailing_space, learnable) = match s.tashkeel.take() {
                 Some(ed) => {
                     let base = picked_base;
@@ -1916,7 +1934,13 @@ impl TextService_Impl {
             {
                 if let Some(store) = user_store() {
                     if !store.is_read_only() {
-                        store.record(&key, &base, idx, idx > 0, top.as_deref());
+                        if explicit {
+                            store.record_confirm(&key, &base, top.as_deref());
+                        } else {
+                            // Space on the first row may only mean "good enough": a weak vote never
+                            // pins a wrong first suggestion.
+                            store.record_weak(&key, &base);
+                        }
                     }
                 }
             }
@@ -2026,7 +2050,7 @@ impl TextService_Impl {
     }
 
     fn show_popup(&self) {
-        let (model, rect, popup, owner) = {
+        let (model, rect, popup, owner, (theme, family, size)) = {
             let Ok(mut s) = self.state.try_borrow_mut() else {
                 return;
             };
@@ -2041,7 +2065,16 @@ impl TextService_Impl {
                 .popup
                 .take()
                 .filter(|p| p.owner() == owner && p.is_alive());
-            (model, s.text_rect, popup, owner)
+            let look = (
+                match s.config.theme.as_str() {
+                    "light" => Some(t3a_ui::Theme::LIGHT),
+                    "dark" => Some(t3a_ui::Theme::DARK),
+                    _ => None,
+                },
+                s.config.font_family.clone(),
+                s.config.font_size as f32,
+            );
+            (model, s.text_rect, popup, owner, look)
         };
         let Some(mut popup) = popup.or_else(|| {
             let mut p = PopupWindow::new_owned(owner).ok()?;
@@ -2054,6 +2087,7 @@ impl TextService_Impl {
         }) else {
             return;
         };
+        popup.set_appearance(theme, &family, size);
         popup.show(model, (rect.left, rect.top, rect.right, rect.bottom));
         if let Ok(mut s) = self.state.try_borrow_mut() {
             s.popup = Some(popup);

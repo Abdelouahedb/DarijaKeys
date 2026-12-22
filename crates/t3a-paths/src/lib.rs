@@ -164,16 +164,19 @@ pub fn ensure_user_dir() -> std::io::Result<()> {
 /// Append one line to `logs\errors.log` (max 256 KB, rotated once).
 /// NEVER includes user text (AGENTS.md R8).
 pub fn log_error(msg: &str) {
-    let log_file = error_log_path();
+    log_error_to(&error_log_path(), msg);
+}
+
+fn log_error_to(log_file: &std::path::Path, msg: &str) {
     if let Some(parent) = log_file.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
 
     // Check size for rotation
-    if let Ok(metadata) = std::fs::metadata(&log_file) {
+    if let Ok(metadata) = std::fs::metadata(log_file) {
         if metadata.len() > ERROR_LOG_MAX_BYTES {
             let backup = log_file.with_extension("log.old");
-            let _ = std::fs::rename(&log_file, backup);
+            let _ = std::fs::rename(log_file, backup);
         }
     }
 
@@ -181,7 +184,7 @@ pub fn log_error(msg: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&log_file)
+        .open(log_file)
     {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -208,11 +211,14 @@ mod tests {
     #[test]
     fn test_error_logging() {
         let msg = "test error event without user text";
-        log_error(msg);
-        let log = error_log_path();
+        // A temporary folder: the test must not write into the user's real log.
+        let dir = std::env::temp_dir().join(format!("darijakeys-log-{}", std::process::id()));
+        let log = dir.join("errors.log");
+        log_error_to(&log, msg);
         assert!(log.exists());
         let content = std::fs::read_to_string(&log).unwrap_or_default();
         assert!(content.contains(msg));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

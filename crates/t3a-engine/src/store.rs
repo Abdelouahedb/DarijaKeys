@@ -41,6 +41,7 @@ pub struct UserStore {
     read_only: bool,
     model: Arc<RwLock<MemoryUser>>,
     tx: Option<Sender<JournalRecord>>,
+    writer: Option<std::thread::JoinHandle<()>>,
     /// Journal bytes already applied to `model`.
     last_journal_offset: Arc<AtomicU64>,
     /// Offsets of records this process appended (already applied in memory when committed), skipped
@@ -259,11 +260,12 @@ impl UserStore {
         let own: Arc<Mutex<Vec<u64>>> = Arc::new(Mutex::new(Vec::new()));
 
         // Background writer thread if writable (R4: the store itself is opened lazily).
+        let mut writer = None;
         let tx = if !read_only {
             let (sender, receiver) = channel::<JournalRecord>();
             let dir2 = dir.to_path_buf();
             let own2 = Arc::clone(&own);
-            std::thread::Builder::new()
+            writer = std::thread::Builder::new()
                 .name("t3a-user-writer".into())
                 .spawn(move || {
                     let j_path = dir2.join(JOURNAL);
@@ -300,6 +302,7 @@ impl UserStore {
             read_only,
             model,
             tx,
+            writer,
             last_journal_offset,
             own,
             snapshot_stamp: Mutex::new(stamp),
@@ -565,6 +568,18 @@ impl UserStore {
             if let Some(rec) = JournalRecord::new(KIND_WIPE, ts, "", "") {
                 let _ = tx.send(rec);
             }
+        }
+    }
+}
+
+impl Drop for UserStore {
+    /// Let the writer finish what was already sent: a record appended after the store is gone could
+    /// land in (or wipe) whatever is written there next. The keyboard's own store lives in a static and
+    /// is never dropped, so this never joins a thread while a DLL unloads.
+    fn drop(&mut self) {
+        self.tx.take();
+        if let Some(w) = self.writer.take() {
+            let _ = w.join();
         }
     }
 }
