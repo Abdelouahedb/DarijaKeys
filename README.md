@@ -1,66 +1,160 @@
-# DarijaKeys
+<p align="center"><img src="docs/icon.png" width="96" alt="DarijaKeys icon"></p>
 
-Type Moroccan Darija directly in Windows apps using Latin letters and numbers. The keyboard runs offline and suggests Arabic spellings while you type.
+<h1 align="center">DarijaKeys</h1>
 
-**wach 3ndek lwa9t daba** → **واش عندك الوقت دابا**
+<p align="center">Write Moroccan Darija in Arabic script on Windows, using the Latin letters and numbers you already type with.</p>
 
-## Install or upgrade (Windows x64)
+<p align="center">
+  <a href="https://github.com/Abdelouahedb/DarijaKeys/releases/latest"><b>Download for Windows</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#typing">Typing</a> ·
+  <a href="#settings">Settings</a> ·
+  <a href="#problems">Problems</a>
+</p>
 
-1. Download **DarijaKeys-Windows-x64.zip** from [Releases](https://github.com/Abdelouahedb/DarijaKeys/releases/latest) and extract the whole folder.
-2. Run **Install.cmd** and approve administrator access. It checks the files, installs or upgrades in place, and turns on the focus helper for your account. The build is unsigned, so Windows may warn you.
-3. Press **Win + Space** and choose **DarijaKeys** under Arabic (Morocco). Sign out and back in if it is missing.
-4. Open Notepad and type the example above. Space accepts the highlighted word.
+| You type | You get |
+| --- | --- |
+| `wach 3ndek lwa9t daba` | واش عندك الوقت دابا |
+| `labas 3afak` | لاباس عافاك |
+| `bghit nmchi ldar` | بغيت نمشي الدار |
 
-You do not have to remove an earlier version first. Apps that are open during an upgrade keep the old version until you reopen them. Settings and learned words are kept.
+- **Works in your apps.** It is a real Windows keyboard: choose it with Win + Space and type.
+- **Offline and private.** No internet connection is used while you type, and what it learns stays on your PC.
+- **Made for Darija.** Maghrebi spelling, plus a built-in list of about 400 common Darija spellings.
+- **Learns from you.** Pick a word once and it comes first the next time.
+- **Free for non-commercial use.** The source is open; see [Licenses](#credits-and-licenses).
 
-To remove it, use Windows Settings → Apps → DarijaKeys, or run **Remove.cmd**. Settings and learned words stay in `%LOCALAPPDATA%\KanmliKeyboard`; delete that folder to erase them.
+> [!NOTE]
+> This is a preview for 64-bit Windows. It is not signed, so Windows may show a warning when you install it.
 
-## Keys
+## Install
+
+1. Download **DarijaKeys-Windows-x64.zip** from [Releases](https://github.com/Abdelouahedb/DarijaKeys/releases/latest).
+2. Right-click the ZIP, choose **Extract All**, and open the extracted folder.
+3. Run **Install.cmd** and approve administrator access.
+4. Press **Win + Space** and choose **DarijaKeys**, under Arabic (Morocco).
+
+If DarijaKeys is not in the list, sign out of Windows and back in.
+
+**Upgrade:** do the same with the new ZIP. You do not need to remove the old version. Your settings and learned words are kept. Reopen your apps afterwards so they load the new version.
+
+**Remove:** open Windows Settings → Apps and uninstall DarijaKeys. Your settings and learned words stay in `%LOCALAPPDATA%\KanmliKeyboard`; delete that folder to erase them.
+
+## Typing
+
+Type a word the way you would in a chat. A list of Arabic words opens, with the best one highlighted. Press **Space** to accept it.
+
+### Numbers and letters
+
+| Type | For | Example |
+| --- | --- | --- |
+| `3` | ع | `3ndek` → عندك |
+| `7` | ح | `7it` → حيت |
+| `9` | ق | `9hwa` → قهوة |
+| `5` or `kh` | خ | `5oya`, `khoya` → خويا |
+| `gh` | غ | `ghadi` → غادي |
+| `ch` | ش | `chno` → شنو |
+| `S` `D` `T` (capitals) | ص ض ط | `Sout` → صوت |
+
+### Keys
 
 | Key | What it does |
 | --- | --- |
-| Space, Enter, punctuation | Accept the highlighted word |
-| ↑ ↓, mouse wheel, click | Choose another suggestion |
-| Tab | Edit the diacritics |
-| Shift + Space, Esc | Keep the Latin letters |
-| Backspace right after a word | Reopen it |
+| Space | Accept the highlighted word and add a space |
+| Enter | Accept it without a space |
+| ↓ ↑, mouse wheel or click | Choose another word |
+| Page Down, Page Up | Show more words |
+| Shift + Space | Keep the Latin letters and add a space, for names or French words |
+| Esc | Keep the Latin letters |
+| Backspace right after a word | Reopen the word to change it |
+| Tab | Add or edit diacritics (tashkeel) |
 | Ctrl + Space | Switch between Arabic and Latin letters |
 
-A word you pick from the list comes first the next time you type it the same way. Plain Space on the first suggestion only counts as a light vote, so a wrong first guess does not stick.
+After an Arabic word, `,` `;` `?` become `،` `؛` `؟`.
 
-## Keeping DarijaKeys on across apps
+### Learning
 
-Windows sometimes returns to another keyboard when you switch apps. The focus helper (DK icon near the clock) selects DarijaKeys again if you were writing with it. If you change the keyboard yourself, with Win + Space or in the taskbar, your choice stays.
+A word you choose from the list comes first the next time you type it the same way. Pressing Space on the first suggestion counts only as a light vote, so a wrong guess does not stick. You can turn learning off in the ع menu.
 
-It looks only at which window is in front and at its input language. It does not see keys, text or window titles. Right-click the icon to pause or exit; run **DisableFocus.cmd** to turn it off and **EnableFocus.cmd** to turn it back on. It cannot change the keyboard of a window running as administrator.
+## Staying on Darija across apps
+
+Windows can go back to another keyboard when you change apps. DarijaKeys installs a small helper, the **DK** icon near the clock, that selects DarijaKeys again if you were writing with it. If you change the keyboard yourself, the helper follows your choice.
+
+- Right-click the DK icon to pause or exit it.
+- Run **DisableFocus.cmd** from the extracted folder to turn it off for good, or **EnableFocus.cmd** to turn it back on.
+- It cannot change the keyboard in a window that runs as administrator.
 
 ## Settings
 
-Right-click the **ع** button in the taskbar for the common options. **Settings…** there, or the gear in the suggestion list, opens `%LOCALAPPDATA%\KanmliKeyboard\config.toml` in Notepad; saved changes apply from the next word. For example:
+Right-click the **ع** button in the taskbar for the common options: completions, punctuation, numerals, diacritics and learning.
+
+For everything else, choose **Settings…** in that menu, or click the gear in the suggestion list. It opens `config.toml` in Notepad. Save the file and the changes apply from your next word. For example:
 
 ```toml
 [appearance]
-theme = "dark"      # or "light"; otherwise like Windows
-font_size = 22      # 14 to 28
+theme = "dark"              # "light", "dark" or "system"
+font_size = 22              # 14 to 28
+
+[typing]
+candidates_per_page = 9     # 5 to 9
 
 [shortcuts]
 words = ["slm=السلام عليكم"]
 ```
 
+If a section already exists in the file, add the line there instead of repeating the section.
+
+## Privacy
+
+- Typing works fully offline. Nothing you type is sent anywhere.
+- With learning on, it stores the Latin spellings you typed and the words you accepted, in `%LOCALAPPDATA%\KanmliKeyboard\user`.
+- Nothing is learned in fields that an app marks as a password or as private.
+- The focus helper sees which window is in front and its keyboard language. It does not see keys, text or window titles.
+
+## Problems
+
+| Problem | Try this |
+| --- | --- |
+| DarijaKeys is not in the Win + Space list | Sign out of Windows and back in |
+| An app still shows the old version after an upgrade | Close and reopen the app, or restart Windows |
+| Letters stay Latin | Press Ctrl + Space, or click the button in the taskbar if it shows **A** |
+| Another keyboard comes back when you change apps | Check that the DK icon is near the clock; if not, run **EnableFocus.cmd** |
+| Nothing happens in one app | The app may not support Windows text services. Try the same words in Notepad |
+
+Still stuck, or found a wrong word? [Open an issue](https://github.com/Abdelouahedb/DarijaKeys/issues) with what you typed, what you got and what you expected.
+
 ## Limits
 
-- 64-bit apps that support the Windows Text Services Framework. Some custom editors, secure fields and 32-bit apps may not work.
-- The dialect is fixed to Maghrebi. Darija has no single spelling, so some words need a choice from the list.
-- On this project's 139 held-out test words, the first suggestion is right for 83% and one of the first five for 96%. The test set is small and was written for this project.
+- 64-bit apps only. Some custom editors, secure fields and 32-bit apps may not work.
+- The dialect is fixed to Maghrebi.
+- Darija has no single standard spelling, so some words need a choice from the list. On 139 test words, the first suggestion was right for 83%, and one of the first five for 96%. That is a small test written for this project, and a few of its words are also in the built-in list.
+- Switching between real apps with the focus helper has not been fully tested yet.
 
-## Build
+## Build from source
 
-Windows x64, stable Rust 1.95 or later and .NET Framework 4.8. With a GNU toolchain, mingw-w64's `windres` must be on PATH; with MSVC, install the Visual Studio C++ tools and the Windows SDK. Run `./Package.ps1`: it builds the keyboard, fetches and verifies the model, tests and builds the focus helper, and writes the ZIP to `dist`.
+You need 64-bit Windows, stable Rust 1.95 or later, .NET Framework 4.8, and one of these:
 
-Tests: `cargo test --release -p t3a-engine -p t3a-data -p t3a-paths -p t3a-ui -p t3a-tip`, and `cargo run --release -p t3a-tip --example tsf_harness` for real typing through Windows' text services.
+- **GNU toolchain** (used for the releases): mingw-w64's `windres` on PATH.
+- **MSVC toolchain:** Visual Studio C++ build tools and the Windows SDK.
 
-## Credits and licensing
+```powershell
+./Package.ps1
+```
 
-An independent Windows port based on [Kanmli](https://github.com/marouane53/Kanmli/tree/f0b9354b98ca7e6002110c328d9fb7bafefe9429) and [Type3arabi](https://github.com/ArabSeven/type3arabi) 1.1.5 by Hassan Obaida and contributors. Changes cover the Moroccan language profile, keyboard identity, fixed Maghrebi dialect, Darija word list, completions, learning rules, suggestion window, focus helper, storage paths and Windows packaging.
+This builds the keyboard and the focus helper, downloads the language model, checks it, and writes the ZIP to `dist`.
 
-Source under Apache 2.0. The unchanged Type3arabi language model is [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **The bundled keyboard is for non-commercial use only.** See LICENSE, NOTICE, NOTICE.md, COPYRIGHT.md and DATASETS.md.
+Run the tests:
+
+```powershell
+cargo test --release -p t3a-engine -p t3a-data -p t3a-paths -p t3a-ui -p t3a-tip
+```
+
+The word list is [`data/seed/darija-words.tsv`](data/seed/darija-words.tsv), one spelling per line. Corrections from Darija speakers are welcome.
+
+## Credits and licenses
+
+DarijaKeys is an independent Windows port based on [Kanmli](https://github.com/marouane53/Kanmli/tree/f0b9354b98ca7e6002110c328d9fb7bafefe9429) and [Type3arabi](https://github.com/ArabSeven/type3arabi) 1.1.5 by Hassan Obaida and contributors. It adds the Moroccan language profile, fixed Maghrebi dialect, more Darija words, completions, a new suggestion window, the focus helper and the Windows installer.
+
+- **Source code:** Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- **Language model:** Type3arabi's, unchanged, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Because the keyboard includes it, **the download is for non-commercial use only**.
+- **Data sources:** [NOTICE.md](NOTICE.md), [COPYRIGHT.md](COPYRIGHT.md) and [DATASETS.md](DATASETS.md).
