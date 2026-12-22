@@ -47,29 +47,12 @@ def mode_icon(text: str, font_file: str, size: int, box: float) -> Image.Image:
     return Image.alpha_composite(img, white)
 
 
-def brand_icon(size: int) -> Image.Image:
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    big = size * SS
-    box = Image.new("L", (big, big), 0)
-    inset, radius = SS * 1, int(big * 0.18)
-    ImageDraw.Draw(box).rounded_rectangle([inset, inset, big - inset - 1, big - inset - 1], radius=radius, fill=255)
-    box = box.resize((size, size), Image.LANCZOS)
-    img.putalpha(stroke(box))
-    white = Image.new("RGBA", (size, size), (255, 255, 255, 255))
-    white.putalpha(box)
-    img = Image.alpha_composite(img, white)
-    g = glyph_mask("t3", "manrope-latin-800-normal.woff2", size, 0.62)
-    black = Image.new("RGBA", (size, size), (0, 0, 0, 255))
-    black.putalpha(g)
-    return Image.alpha_composite(img, black)
-
-
 def save(frames, name):
     frames = sorted(frames, key=lambda f: -f.size[0])  # Pillow keeps only frames up to the first one's size
     frames[0].save(OUT / name, sizes=[f.size for f in frames], append_images=frames[1:])
 
 
-save([brand_icon(s) for s in SIZES], "brand.ico")
+ # Brand icon is generated separately by setup/GenerateIcon.ps1.
 save([mode_icon("ع", "kufam-arabic-700-normal.woff2", s, 0.86) for s in SIZES], "mode-ar.ico")
 save([mode_icon("A", "manrope-latin-800-normal.woff2", s, 0.78) for s in SIZES], "mode-latin.ico")
 print("wrote", ", ".join(p.name for p in sorted(OUT.glob("*.ico"))))
