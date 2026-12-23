@@ -1307,18 +1307,19 @@ impl TextService_Impl {
             return (PASS, Key::Other);
         }
         self.drop_dead_state(ctx);
-        let Ok((arabic, composing, tid, url_latin)) = self.state.try_borrow().map(|s| {
+        let Ok((arabic, composing, tid, url_latin, azerty)) = self.state.try_borrow().map(|s| {
             (
                 s.arabic_mode,
                 s.composing(),
                 s.client_id,
                 s.config.latin_in_url_email,
+                s.config.latin_layout.eq_ignore_ascii_case("azerty"),
             )
         }) else {
             return (PASS, Key::Other);
         };
         let mut mode = evaluate_context_mode(ctx, arabic);
-        let (key, mods) = translate_key(wparam, lparam);
+        let (key, mods) = translate_key(wparam, lparam, azerty);
         // Input scopes (R9): read when a word may start (a character key outside a composition), then
         // kept for the word. Passwords/PINs/numbers type Latin; IS_PRIVATE disables learning.
         if let Some(c) = ctx.filter(|_| mode != ContextMode::Off) {

@@ -42,11 +42,12 @@ pub fn read_mods() -> Mods {
 }
 
 /// The user's Latin layout: first loaded HKL whose primary language is not RTL. `None` ⇒ US table.
-fn latin_layout() -> Option<HKL> {
+fn latin_layout(azerty: bool) -> Option<HKL> {
     let mut list = [HKL::default(); 32];
     // SAFETY: the slice is a valid writable buffer.
     let n = unsafe { GetKeyboardLayoutList(Some(&mut list)) } as usize;
     list[..n.min(list.len())].iter().copied().find(|hkl| {
+        if azerty { return hkl.0 as u16 == 0x040c; }
         let primary = (hkl.0 as usize as u16) & 0x3FF;
         !matches!(primary, LANG_ARABIC | LANG_HEBREW | LANG_URDU | LANG_FARSI)
     })
@@ -113,12 +114,29 @@ fn us_fallback(scan: u32, shift: bool, caps: bool) -> Option<char> {
     Some(if upper { *shifted } else { *normal })
 }
 
-fn latin_char(scan: u32, extended: bool, mods: Mods) -> Option<char> {
+// Resolve letters by physical position even if the host has only a US HKL loaded.
+fn azerty_letter(scan: u32, shift: bool, caps: bool) -> Option<char> {
+    let c = match scan {
+        0x10..=0x19 => b"azertyuiop"[(scan - 0x10) as usize],
+        0x1e..=0x27 => b"qsdfghjklm"[(scan - 0x1e) as usize],
+        0x2c..=0x31 => b"wxcvbn"[(scan - 0x2c) as usize],
+        _ => return None,
+    } as char;
+    Some(if shift ^ caps { c.to_ascii_uppercase() } else { c })
+}
+
+fn latin_char(scan: u32, extended: bool, mods: Mods, azerty: bool) -> Option<char> {
     if extended {
         return None; // numpad '/', arrows, etc. have no Latin character we route
     }
     let caps = (unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1) != 0;
-    let Some(hkl) = latin_layout() else {
+    if azerty && !mods.altgr {
+        if let Some(c) = azerty_letter(scan, mods.shift, caps) {
+            return Some(c);
+        }
+    }
+    let Some(hkl) = latin_layout(azerty) else {
+        if azerty { return None; }
         return us_fallback(scan, mods.shift, caps);
     };
     // SAFETY: plain Win32 queries with valid buffers; flag 0x4 = do not change kernel keyboard
@@ -152,7 +170,7 @@ fn latin_char(scan: u32, extended: bool, mods: Mods) -> Option<char> {
     }
 }
 
-pub fn translate_key(wparam: WPARAM, lparam: LPARAM) -> (Key, Mods) {
+pub fn translate_key(wparam: WPARAM, lparam: LPARAM, azerty: bool) -> (Key, Mods) {
     let mods = read_mods();
     let vk = wparam.0 as u16;
     let scan = ((lparam.0 >> 16) & 0xFF) as u32;
@@ -178,7 +196,7 @@ pub fn translate_key(wparam: WPARAM, lparam: LPARAM) -> (Key, Mods) {
         v if (VK_NUMPAD0.0..=VK_NUMPAD9.0).contains(&v) => {
             Key::NumpadDigit((b'0' + (v - VK_NUMPAD0.0) as u8) as char)
         }
-        _ => match latin_char(scan, extended, mods) {
+        _ => match latin_char(scan, extended, mods, azerty) {
             Some(c) => Key::Char(c),
             None => Key::Other,
         },
@@ -189,6 +207,16 @@ pub fn translate_key(wparam: WPARAM, lparam: LPARAM) -> (Key, Mods) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn french_rows_and_case() {
+        let keys: String = (0x10..=0x32).filter_map(|k| azerty_letter(k, false, false)).collect();
+        assert_eq!(keys, "azertyuiopqsdfghjklmwxcvbn");
+        assert_eq!(azerty_letter(0x10, true, false), Some('A'));
+        assert_eq!(azerty_letter(0x2c, false, true), Some('W'));
+        assert_eq!(azerty_letter(0x27, true, true), Some('m'));
+        assert_eq!(azerty_letter(0x32, false, false), None);
+    }
 
     #[test]
     fn us_fallback_letters_digits_and_caps() {

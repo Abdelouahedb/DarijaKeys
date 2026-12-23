@@ -44,6 +44,16 @@ If DarijaKeys is not in the list, sign out of Windows and back in.
 
 Type a word the way you would in a chat. A list of Arabic words opens, with the best one highlighted. Press **Space** to accept it.
 
+### French AZERTY
+
+If DarijaKeys reads A as Q or Z as W, open **Settings…** from the keyboard menu. Under the existing `[typing]` heading, change `latin_layout` to `"azerty"`. If the line is missing, add it there.
+
+```toml
+latin_layout = "azerty"
+```
+
+After upgrading, sign out and back in if running apps still use QWERTY. Windows can keep the previous keyboard DLL loaded even after you close a browser window. Save the file and try typing `wach`. This maps all 26 letters by their French AZERTY positions even when Windows loads US English first. Keep French (France) installed for punctuation and the number row. Set `latin_layout = "auto"` to restore automatic selection.
+
 ### Numbers and letters
 
 | Type | For | Example |
