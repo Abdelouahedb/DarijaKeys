@@ -1,19 +1,19 @@
 # DarijaKeys setup. Run it through Install.cmd / Remove.cmd, which start two parts:
 #   Setup.ps1 Install|Remove        as administrator: program files and Windows registration
 #   Setup.ps1 EnableFocus|DisableFocus   as the signed-in user: the focus helper at sign-in
-param([ValidateSet('Install','Remove','EnableFocus','DisableFocus')][string]$Action = 'Install')
+param([ValidateSet('Install','Remove','EnableFocus','DisableFocus','Activate')][string]$Action = 'Install')
 $ErrorActionPreference = 'Stop'
 
 $dest = Join-Path $env:ProgramFiles 'KanmliKeyboard'
-$dll = Join-Path $dest 'Kanmli.dll'
+$dll = Join-Path $dest 'DarijaKeys022.dll'
 $helper = Join-Path $dest 'DarijaKeysFocus.exe'
 $userDir = Join-Path $env:LOCALAPPDATA 'KanmliKeyboard'
 $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DarijaKeys'
-$files = 'Kanmli.dll','type3arabi.dat','DarijaKeysFocus.exe','Setup.ps1','Remove.cmd',
+$files = 'DarijaKeys022.dll','type3arabi.dat','DarijaKeysFocus.exe','Setup.ps1','Remove.cmd',
          'LICENSE','NOTICE','NOTICE.md','DATASETS.md','COPYRIGHT.md'
 
-function Register-Keyboard([switch]$Remove) {
-    $list = '/s "' + $dll + '"'
+function Register-Keyboard([switch]$Remove, [string]$Library = $dll) {
+    $list = '/s "' + $Library + '"'
     if ($Remove) { $list = '/u ' + $list }
     $p = Start-Process "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList $list -Wait -PassThru -WindowStyle Hidden
     if ($p.ExitCode) { throw "Windows keyboard registration failed (regsvr32 code $($p.ExitCode))." }
@@ -52,6 +52,33 @@ function Clear-Old {
     return $left
 }
 
+# Refresh the signed-in user, never the account used only for elevation.
+# A different TSF class and file let the new keyboard coexist with cached code.
+$profile = '1801:{EA51B122-1E2E-45E0-92A2-83FED833D8BF}{C52B8A22-54D3-4F08-9C15-0B38D0820A87}'
+$prior = @(
+    '1801:{CF269AD1-1E2E-45E0-92A2-83FED833D8BF}{AC78D5E9-54D3-4F08-9C15-0B38D0820A87}',
+    '1801:{3B52A71C-1E2E-45E0-92A2-83FED833D8BF}{914E0C82-54D3-4F08-9C15-0B38D0820A87}'
+)
+function Set-Profile([string]$tip, [int]$flags) {
+    if (!('DarijaKeys.Profiles' -as [type])) {
+        Add-Type -Namespace DarijaKeys -Name Profiles -MemberDefinition '[DllImport("input.dll", CharSet=CharSet.Unicode)] public static extern bool InstallLayoutOrTip(string tip, int flags);'
+    }
+    if (![DarijaKeys.Profiles]::InstallLayoutOrTip($tip,$flags)) { throw "Windows could not update $tip" }
+}
+function Select-Keyboard {
+    $result = Start-Process $helper -ArgumentList '--activate' -Wait -PassThru -WindowStyle Hidden
+    if ($result.ExitCode) { throw 'Windows did not activate DarijaKeys. Choose it with Win + Space.' }
+}
+function Activate-Keyboard {
+    $previous = @((Get-WinUserLanguageList).InputMethodTips)
+    Set-Profile $profile 0
+    Select-Keyboard
+    foreach ($old in $prior) {
+        if ($previous -contains $old) { Set-Profile $old 1 }
+    }
+    Select-Keyboard
+}
+
 function Install-Keyboard {
     if (![Environment]::Is64BitOperatingSystem) { throw 'DarijaKeys needs 64-bit Windows.' }
     # Check everything before touching the installed version.
@@ -61,7 +88,7 @@ function Install-Keyboard {
         if (!(Test-Path -LiteralPath $path)) { throw "$name is missing. Extract the whole ZIP first, then run Install.cmd." }
         if ((Get-FileHash -LiteralPath $path).Hash -ne $hash) { throw "$name is damaged. Download the ZIP again." }
     }
-    $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'Kanmli.dll')).VersionInfo.ProductVersion
+    $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'DarijaKeys022.dll')).VersionInfo.ProductVersion
     Write-Host "Installing DarijaKeys $version ..."
     Stop-Helper
     New-Item -ItemType Directory -Force $dest | Out-Null
@@ -101,13 +128,18 @@ function Install-Keyboard {
     New-ItemProperty -Path $uninstallKey -Name EstimatedSize -Value $size -PropertyType DWord -Force | Out-Null
     $busy = Clear-Old
     Write-Host "DarijaKeys $version is installed. Press Win + Space and choose DarijaKeys."
-    if ($busy) { Write-Host 'Apps that are open now keep the previous version until you reopen them (or restart Windows).' }
+    if ($busy) { Write-Host 'Windows will clean up cached files at restart.' }
 }
 
 function Remove-Keyboard {
     Stop-Helper
     if (Test-Path -LiteralPath $dll) { Register-Keyboard -Remove }
-    foreach ($name in $files + 'DarijaKeysIcons.dll') {
+    # Earlier builds can remain registered for other Windows accounts until uninstall.
+    foreach ($legacy in 'Kanmli.dll','DarijaKeysAZ.dll') {
+        $path = Join-Path $dest $legacy
+        if (Test-Path -LiteralPath $path) { Register-Keyboard -Remove -Library $path }
+    }
+    foreach ($name in $files + @('DarijaKeysIcons.dll','Kanmli.dll','DarijaKeysAZ.dll','DarijaKeys021.dll','Kanmli.dll.pre-azerty')) {
         $path = Join-Path $dest $name
         if (Test-Path -LiteralPath $path) {
             try { Remove-Item -LiteralPath $path -Force } catch { [void](Move-Aside $path) }
@@ -153,6 +185,7 @@ function Disable-Focus {
 try {
     switch ($Action) {
         'Install' { Install-Keyboard }
+        'Activate' { Activate-Keyboard }
         'Remove' { Remove-Keyboard }
         'EnableFocus' { Enable-Focus }
         'DisableFocus' { Disable-Focus }

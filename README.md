@@ -34,9 +34,9 @@
 3. Run **Install.cmd** and approve administrator access.
 4. Press **Win + Space** and choose **DarijaKeys**, under Arabic (Morocco).
 
-If DarijaKeys is not in the list, sign out of Windows and back in.
+If DarijaKeys is missing, run Install.cmd again from the extracted folder and check for setup errors.
 
-**Upgrade:** do the same with the new ZIP. You do not need to remove the old version. Your settings and learned words are kept. Reopen your apps afterwards so they load the new version.
+**Upgrade:** do the same with the new ZIP. You do not need to remove the old version. Your settings and learned words are kept. Version 0.2.2 activates a fresh Windows input profile for your account so compatible running apps can load the update without signing out. Other Windows users can run Install.cmd in their own accounts to migrate.
 
 **Remove:** open Windows Settings → Apps and uninstall DarijaKeys. Your settings and learned words stay in `%LOCALAPPDATA%\KanmliKeyboard`; delete that folder to erase them.
 
@@ -52,7 +52,7 @@ If DarijaKeys reads A as Q or Z as W, open **Settings…** from the keyboard men
 latin_layout = "azerty"
 ```
 
-After upgrading, sign out and back in if running apps still use QWERTY. Windows can keep the previous keyboard DLL loaded even after you close a browser window. Save the file and try typing `wach`. This maps all 26 letters by their French AZERTY positions even when Windows loads US English first. Keep French (France) installed for punctuation and the number row. Set `latin_layout = "auto"` to restore automatic selection.
+Save the file and try typing `wach`. This maps all 26 letters by their French AZERTY positions even when Windows loads US English first. Keep French (France) installed for punctuation and the number row. Set `latin_layout = "auto"` to restore automatic selection.
 
 ### Numbers and letters
 
@@ -125,8 +125,8 @@ If a section already exists in the file, add the line there instead of repeating
 
 | Problem | Try this |
 | --- | --- |
-| DarijaKeys is not in the Win + Space list | Sign out of Windows and back in |
-| An app still shows the old version after an upgrade | Close and reopen the app, or restart Windows |
+| DarijaKeys is not in the Win + Space list | Run Install.cmd from the extracted folder and check setup messages |
+| An app still shows the old version after an upgrade | Switch away and back with Win + Space. If needed, reopen only that app |
 | Letters stay Latin | Press Ctrl + Space, or click the button in the taskbar if it shows **A** |
 | Another keyboard comes back when you change apps | Check that the DK icon is near the clock; if not, run **EnableFocus.cmd** |
 | Nothing happens in one app | The app may not support Windows text services. Try the same words in Notepad |

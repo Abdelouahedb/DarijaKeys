@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("DarijaKeys focus helper")]
 [assembly: AssemblyProduct("DarijaKeys")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
 
 [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("71c6e74c-0f28-11d8-a82a-00065b84435c")]
 interface ITfInputProcessorProfileMgr {
@@ -81,8 +81,8 @@ class FocusKeeper {
     static int Select() {
         object o = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33c53a50-f456-4884-b049-85fd643ecfed")));
         try {
-            var clsid = new Guid("CF269AD1-1E2E-45E0-92A2-83FED833D8BF");
-            var profile = new Guid("AC78D5E9-54D3-4F08-9C15-0B38D0820A87");
+            var clsid = new Guid("EA51B122-1E2E-45E0-92A2-83FED833D8BF");
+            var profile = new Guid("C52B8A22-54D3-4F08-9C15-0B38D0820A87");
             return ((ITfInputProcessorProfileMgr)o).ActivateProfile(1, Keeper.Darija, ref clsid, ref profile, IntPtr.Zero, 0x20000000);
         } finally { Marshal.ReleaseComObject(o); }
     }
@@ -101,6 +101,11 @@ class FocusKeeper {
 
     [STAThread] static void Main(string[] args) {
         if (args.Length == 2 && args[0] == "--trace") trace = args[1];
+        if (args.Length == 1 && args[0] == "--activate") {
+            try { Environment.ExitCode = Select() < 0 ? 1 : 0; }
+            catch (COMException) { Environment.ExitCode = 1; }
+            return;
+        }
         bool first;
         using (var mutex = new Mutex(true, "Local\\DarijaKeysFocus1", out first))
         using (var quit = new EventWaitHandle(false, EventResetMode.ManualReset, "Local\\DarijaKeysFocusExit")) {

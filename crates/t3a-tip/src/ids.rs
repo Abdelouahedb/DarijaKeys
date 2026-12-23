@@ -1,9 +1,9 @@
-//! Fixed identities (docs/02 §1). NEVER change after the first public release.
+//! TSF identities for 0.2.2. Keep setup migration, helper and docs in sync.
 
-/// TIP CLSID {CF269AD1-1E2E-45E0-92A2-83FED833D8BF}
-pub const CLSID_TIP: u128 = 0xCF269AD1_1E2E_45E0_92A2_83FED833D8BF;
-/// Profile GUID {AC78D5E9-54D3-4F08-9C15-0B38D0820A87}
-pub const GUID_PROFILE: u128 = 0xAC78D5E9_54D3_4F08_9C15_0B38D0820A87;
+/// TIP CLSID {EA51B122-1E2E-45E0-92A2-83FED833D8BF}
+pub const CLSID_TIP: u128 = 0xEA51B122_1E2E_45E0_92A2_83FED833D8BF;
+/// Profile GUID {C52B8A22-54D3-4F08-9C15-0B38D0820A87}
+pub const GUID_PROFILE: u128 = 0xC52B8A22_54D3_4F08_9C15_0B38D0820A87;
 /// Display attribute: composing preview {3F94CF8A-3689-49C9-9597-18F7435E0FE8}
 pub const GUID_DISPLAY_ATTR_INPUT: u128 = 0x3F94CF8A_3689_49C9_9597_18F7435E0FE8;
 /// Display attribute: tashkeel editing {5AD3E153-E0D0-41BA-8D1E-E8B312230016}
@@ -55,11 +55,11 @@ mod tests {
     fn guid_text_matches_docs() {
         assert_eq!(
             guid_string(CLSID_TIP),
-            "{CF269AD1-1E2E-45E0-92A2-83FED833D8BF}"
+            "{EA51B122-1E2E-45E0-92A2-83FED833D8BF}"
         );
         assert_eq!(
             guid_string(GUID_PROFILE),
-            "{AC78D5E9-54D3-4F08-9C15-0B38D0820A87}"
+            "{C52B8A22-54D3-4F08-9C15-0B38D0820A87}"
         );
         let docs = include_str!("../../../docs/02-tsf-integration.md");
         for g in [

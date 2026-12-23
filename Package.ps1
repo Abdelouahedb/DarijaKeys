@@ -4,6 +4,7 @@ param([string]$Model)   # a local type3arabi.dat; downloaded when absent
 $ErrorActionPreference = 'Stop'
 if (![Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell.' }
 Set-Location $PSScriptRoot
+& "$PSScriptRoot\setup\MigrationTests.ps1"
 
 # The DLL is loaded into every app: no debug info, and no paths of this PC in it.
 $env:CARGO_PROFILE_RELEASE_STRIP = 'symbols'
@@ -37,7 +38,7 @@ if ($LASTEXITCODE) { throw 'Focus helper tests failed' }
 & $csc /nologo /optimize /target:winexe /platform:x64 /win32icon:crates\t3a-tip\res\brand.ico "/out:$d\DarijaKeysFocus.exe" setup\Keeper.cs setup\Focus.cs
 if ($LASTEXITCODE) { throw 'Focus helper compilation failed' }
 
-Copy-Item "$target\release\t3a_tip.dll" "$d\Kanmli.dll"
+Copy-Item "$target\release\t3a_tip.dll" "$d\DarijaKeys022.dll"
 Copy-Item $cached $d
 Copy-Item setup\*.cmd, setup\Setup.ps1, README.md, NOTICE, NOTICE.md, LICENSE, DATASETS.md, COPYRIGHT.md $d
 Get-ChildItem $d -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash, $_.Name } |
