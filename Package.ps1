@@ -30,17 +30,9 @@ if ((Get-FileHash $cached).Hash -ne $modelHash) { throw 'Model checksum failed' 
 # Always a fresh folder: nothing from an earlier package can slip in.
 if (Test-Path $d) { Remove-Item -Recurse -Force $d }
 New-Item -ItemType Directory $d | Out-Null
-$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /out:dist\FocusTests.exe setup\Keeper.cs setup\FocusTests.cs
-if ($LASTEXITCODE) { throw 'Focus helper tests did not compile' }
-& .\dist\FocusTests.exe
-if ($LASTEXITCODE) { throw 'Focus helper tests failed' }
-& $csc /nologo /optimize /target:winexe /platform:x64 /win32icon:crates\t3a-tip\res\brand.ico "/out:$d\DarijaKeysFocus.exe" setup\Keeper.cs setup\Focus.cs
-if ($LASTEXITCODE) { throw 'Focus helper compilation failed' }
-
 Copy-Item "$target\release\t3a_tip.dll" "$d\DarijaKeys022.dll"
 Copy-Item $cached $d
-Copy-Item setup\*.cmd, setup\Setup.ps1, README.md, NOTICE, NOTICE.md, LICENSE, DATASETS.md, COPYRIGHT.md $d
+Copy-Item setup\Install.cmd, setup\Remove.cmd, setup\Setup.ps1, README.md, NOTICE, NOTICE.md, LICENSE, DATASETS.md, COPYRIGHT.md $d
 Get-ChildItem $d -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash, $_.Name } |
     Set-Content "$d\SHA256SUMS" -Encoding ascii
 Compress-Archive $d dist\DarijaKeys-Windows-x64.zip -Force
