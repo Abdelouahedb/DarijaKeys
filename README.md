@@ -44,17 +44,11 @@ If DarijaKeys is missing, run Install.cmd again from the extracted folder and ch
 
 Type a word the way you would in a chat. A list of Arabic words opens, with the best one highlighted. Press **Space** to accept it.
 
-### French AZERTY
+### Choose AZERTY or QWERTY
 
-New installations default to French AZERTY. For automatic Windows layout selection, set `latin_layout = "auto"` in the typing section of Settings.
+Select DarijaKeys with **Win + Space**. Right-click **ع** or **A** near the clock, open **Keyboard layout** (تخطيط لوحة المفاتيح), and choose **AZERTY (French)**, **QWERTY (US)** or **Automatic**. A check marks the saved choice. It applies to DarijaKeys only, starting with your next word. If the menu is disabled, open Notepad and try there.
 
-If DarijaKeys reads A as Q or Z as W, open **Settings…** from the keyboard menu. Under the existing `[typing]` heading, change `latin_layout` to `"azerty"`. If the line is missing, add it there.
-
-```toml
-latin_layout = "azerty"
-```
-
-Save the file and try typing `wach`. This maps all 26 letters by their French AZERTY positions even when Windows loads US English first. Keep French (France) installed for punctuation and the number row. Set `latin_layout = "auto"` to restore automatic selection.
+New installs start with AZERTY. Automatic uses the first available Latin layout. Keep French installed for AZERTY punctuation. You can also set latin_layout under [typing] to "azerty", "qwerty" or "auto" in Settings.
 
 ### Numbers and letters
 

@@ -125,11 +125,26 @@ fn azerty_letter(scan: u32, shift: bool, caps: bool) -> Option<char> {
     Some(if shift ^ caps { c.to_ascii_uppercase() } else { c })
 }
 
-fn latin_char(scan: u32, extended: bool, mods: Mods, azerty: bool) -> Option<char> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Layout { Auto, Azerty, Qwerty }
+
+impl Layout {
+    pub fn parse(value: &str) -> Self {
+        if value.eq_ignore_ascii_case("azerty") { Self::Azerty }
+        else if value.eq_ignore_ascii_case("qwerty") { Self::Qwerty }
+        else { Self::Auto }
+    }
+}
+
+fn latin_char(scan: u32, extended: bool, mods: Mods, layout: Layout) -> Option<char> {
     if extended {
         return None; // numpad '/', arrows, etc. have no Latin character we route
     }
     let caps = (unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1) != 0;
+    if layout == Layout::Qwerty && !mods.altgr {
+        return us_fallback(scan, mods.shift, caps);
+    }
+    let azerty = layout == Layout::Azerty;
     if azerty && !mods.altgr {
         if let Some(c) = azerty_letter(scan, mods.shift, caps) {
             return Some(c);
@@ -170,7 +185,7 @@ fn latin_char(scan: u32, extended: bool, mods: Mods, azerty: bool) -> Option<cha
     }
 }
 
-pub fn translate_key(wparam: WPARAM, lparam: LPARAM, azerty: bool) -> (Key, Mods) {
+pub fn translate_key(wparam: WPARAM, lparam: LPARAM, layout: Layout) -> (Key, Mods) {
     let mods = read_mods();
     let vk = wparam.0 as u16;
     let scan = ((lparam.0 >> 16) & 0xFF) as u32;
@@ -196,7 +211,7 @@ pub fn translate_key(wparam: WPARAM, lparam: LPARAM, azerty: bool) -> (Key, Mods
         v if (VK_NUMPAD0.0..=VK_NUMPAD9.0).contains(&v) => {
             Key::NumpadDigit((b'0' + (v - VK_NUMPAD0.0) as u8) as char)
         }
-        _ => match latin_char(scan, extended, mods, azerty) {
+        _ => match latin_char(scan, extended, mods, layout) {
             Some(c) => Key::Char(c),
             None => Key::Other,
         },

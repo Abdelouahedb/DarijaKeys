@@ -19,8 +19,8 @@ Code may be adapted only from MIT/Apache/BSD sources, with attribution in `NOTIC
 
 | Item | Value |
 |---|---|
-| TIP CLSID | `{EA51B122-1E2E-45E0-92A2-83FED833D8BF}` |
-| Profile GUID | `{C52B8A22-54D3-4F08-9C15-0B38D0820A87}` |
+| TIP CLSID | `{EA51B124-1E2E-45E0-92A2-83FED833D8BF}` |
+| Profile GUID | `{C52B8A24-54D3-4F08-9C15-0B38D0820A87}` |
 | Display attribute: composing (preview) | `{3F94CF8A-3689-49C9-9597-18F7435E0FE8}` |
 | Display attribute: tashkeel editing | `{5AD3E153-E0D0-41BA-8D1E-E8B312230016}` |
 | Private compartment: engine mode (Arabic/Latin) | `{62E8BEAD-7142-47C3-9555-656FC8A9E8FA}` |

@@ -2,11 +2,11 @@
 $ErrorActionPreference = 'Stop'
 
 $dest = Join-Path $env:ProgramFiles 'KanmliKeyboard'
-$dll = Join-Path $dest 'DarijaKeys022.dll'
+$dll = Join-Path $dest 'DarijaKeys024.dll'
 $legacyHelper = Join-Path $dest 'DarijaKeysFocus.exe'
 $userDir = Join-Path $env:LOCALAPPDATA 'KanmliKeyboard'
 $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DarijaKeys'
-$files = 'DarijaKeys022.dll','type3arabi.dat','Setup.ps1','Remove.cmd',
+$files = 'DarijaKeys024.dll','type3arabi.dat','Setup.ps1','Remove.cmd',
          'LICENSE','NOTICE','NOTICE.md','DATASETS.md','COPYRIGHT.md'
 
 function Register-Keyboard([switch]$Remove, [string]$Library = $dll) {
@@ -41,8 +41,9 @@ function Clear-Old {
 
 # Refresh the signed-in user, never the account used only for elevation.
 # A different TSF class and file let the new keyboard coexist with cached code.
-$profile = '1801:{EA51B122-1E2E-45E0-92A2-83FED833D8BF}{C52B8A22-54D3-4F08-9C15-0B38D0820A87}'
+$profile = '1801:{EA51B124-1E2E-45E0-92A2-83FED833D8BF}{C52B8A24-54D3-4F08-9C15-0B38D0820A87}'
 $prior = @(
+    '1801:{EA51B122-1E2E-45E0-92A2-83FED833D8BF}{C52B8A22-54D3-4F08-9C15-0B38D0820A87}',
     '1801:{CF269AD1-1E2E-45E0-92A2-83FED833D8BF}{AC78D5E9-54D3-4F08-9C15-0B38D0820A87}',
     '1801:{3B52A71C-1E2E-45E0-92A2-83FED833D8BF}{914E0C82-54D3-4F08-9C15-0B38D0820A87}'
 )
@@ -87,7 +88,7 @@ function Install-Keyboard {
         if (!(Test-Path -LiteralPath $path)) { throw "$name is missing. Extract the whole ZIP first, then run Install.cmd." }
         if ((Get-FileHash -LiteralPath $path).Hash -ne $hash) { throw "$name is damaged. Download the ZIP again." }
     }
-    $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'DarijaKeys022.dll')).VersionInfo.ProductVersion
+    $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'DarijaKeys024.dll')).VersionInfo.ProductVersion
     Write-Host "Installing DarijaKeys $version ..."
 
     New-Item -ItemType Directory -Force $dest | Out-Null
@@ -137,11 +138,11 @@ function Remove-Keyboard {
 
     if (Test-Path -LiteralPath $dll) { Register-Keyboard -Remove }
     # Earlier builds can remain registered for other Windows accounts until uninstall.
-    foreach ($legacy in 'Kanmli.dll','DarijaKeysAZ.dll') {
+    foreach ($legacy in 'Kanmli.dll','DarijaKeysAZ.dll','DarijaKeys022.dll') {
         $path = Join-Path $dest $legacy
         if (Test-Path -LiteralPath $path) { Register-Keyboard -Remove -Library $path }
     }
-    foreach ($name in $files + @('DarijaKeysIcons.dll','Kanmli.dll','DarijaKeysAZ.dll','DarijaKeys021.dll','Kanmli.dll.pre-azerty')) {
+    foreach ($name in $files + @('DarijaKeysIcons.dll','Kanmli.dll','DarijaKeysAZ.dll','DarijaKeys022.dll','DarijaKeys021.dll','Kanmli.dll.pre-azerty')) {
         $path = Join-Path $dest $name
         if (Test-Path -LiteralPath $path) {
             try { Remove-Item -LiteralPath $path -Force } catch { [void](Move-Aside $path) }

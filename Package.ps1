@@ -30,7 +30,7 @@ if ((Get-FileHash $cached).Hash -ne $modelHash) { throw 'Model checksum failed' 
 # Always a fresh folder: nothing from an earlier package can slip in.
 if (Test-Path $d) { Remove-Item -Recurse -Force $d }
 New-Item -ItemType Directory $d | Out-Null
-Copy-Item "$target\release\t3a_tip.dll" "$d\DarijaKeys022.dll"
+Copy-Item "$target\release\t3a_tip.dll" "$d\DarijaKeys024.dll"
 Copy-Item $cached $d
 Copy-Item setup\Install.cmd, setup\Remove.cmd, setup\Setup.ps1, README.md, NOTICE, NOTICE.md, LICENSE, DATASETS.md, COPYRIGHT.md $d
 Get-ChildItem $d -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash, $_.Name } |

@@ -11,6 +11,9 @@ pub const CMD_ARABIC: u32 = 1;
 pub const CMD_LATIN: u32 = 2;
 /// Hand the app over to Windows' own Latin keyboard (English first): what a left click on ع does.
 pub const CMD_WINDOWS_LATIN: u32 = 3;
+pub const CMD_AZERTY: u32 = 10;
+pub const CMD_QWERTY: u32 = 11;
+pub const CMD_AUTO: u32 = 12;
 pub const CMD_COMPLETIONS: u32 = 20;
 pub const CMD_JOIN_AL: u32 = 21;
 pub const CMD_PUNCTUATION: u32 = 22;
@@ -135,6 +138,17 @@ pub fn build(c: &Config, st: &MenuState) -> Vec<Item> {
         ),
         Item::Separator,
     ];
+    let azerty = c.latin_layout.eq_ignore_ascii_case("azerty");
+    let qwerty = c.latin_layout.eq_ignore_ascii_case("qwerty");
+    m.push(Item::Submenu {
+        text: t("Keyboard layout", "تخطيط لوحة المفاتيح"),
+        enabled: w,
+        items: vec![
+            entry(CMD_AZERTY, t("AZERTY (French)", "AZERTY (فرنسي)"), azerty, true, w),
+            entry(CMD_QWERTY, t("QWERTY (US)", "QWERTY (أمريكي)"), qwerty, true, w),
+            entry(CMD_AUTO, t("Automatic", "تلقائي"), !azerty && !qwerty, true, w),
+        ],
+    });
     m.push(Item::Submenu {
         text: t("Typing", "الكتابة"),
         enabled: w,
@@ -277,6 +291,9 @@ pub fn action(cmd: u32) -> Option<Action> {
 /// Apply a config command to `c` (toggles flip, radios set). Returns false for an id that is not one.
 pub fn apply(cmd: u32, c: &mut Config) -> bool {
     match cmd {
+        CMD_AZERTY => c.latin_layout = "azerty".into(),
+        CMD_QWERTY => c.latin_layout = "qwerty".into(),
+        CMD_AUTO => c.latin_layout = "auto".into(),
         CMD_COMPLETIONS => c.predictive_completions ^= true,
         CMD_JOIN_AL => c.article_joining ^= true,
         CMD_PUNCTUATION => c.arabic_punctuation ^= true,
@@ -407,11 +424,26 @@ mod tests {
             }
         }
         walk(&menu, &mut ids);
-        assert_eq!(ids.len(), 3 + 5 + 4 + 2 + 2 + 1 + 1);
+        assert_eq!(ids.len(), 3 + 3 + 5 + 4 + 2 + 2 + 1 + 1);
         for id in ids {
             assert!(action(id).is_some(), "command {id} has no action");
         }
         assert_eq!(action(999), None);
+    }
+
+    #[test]
+    fn layout_selection_persists() {
+        let mut c = Config::default();
+        for (id, value) in [(CMD_QWERTY, "qwerty"), (CMD_AZERTY, "azerty"), (CMD_AUTO, "auto")] {
+            assert!(matches!(action(id), Some(Action::Config)));
+            assert!(apply(id, &mut c));
+            c = Config::parse(&c.to_toml()).0;
+            assert_eq!(c.latin_layout, value);
+            let menu = build(&c, &st(true, false));
+            for option in [CMD_QWERTY, CMD_AZERTY, CMD_AUTO] {
+                assert_eq!(checked(&menu, option), option == id);
+            }
+        }
     }
 
     #[test]

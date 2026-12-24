@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
-const WINDOW_CLASS: PCWSTR = w!("DarijaKeys_CandidateWindow_022");
+const WINDOW_CLASS: PCWSTR = w!("DarijaKeys_CandidateWindow_024");
 /// Private message of our window class: see `PopupWindow::post_marker`.
 const WM_T3A_PUMPED: u32 = WM_APP + 0x3A;
 
