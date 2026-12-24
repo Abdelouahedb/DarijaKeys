@@ -40,6 +40,10 @@ If DarijaKeys is missing, run Install.cmd again from the extracted folder and ch
 
 **Remove:** open Windows Settings → Apps and uninstall DarijaKeys. Your settings and learned words stay in `%LOCALAPPDATA%\KanmliKeyboard`; delete that folder to erase them.
 
+### Windows keyboard list
+
+Setup registers DarijaKeys without rewriting your language list. If standard US is saved and Windows also loaded an unsaved US-International duplicate, setup tries to unload that temporary copy. It keeps US-International if you selected it in Windows settings. Setup leaves sign-in settings alone. Windows or another program can still add layouts later.
+
 ## Typing
 
 Type a word the way you would in a chat. A list of Arabic words opens, with the best one highlighted. Press **Space** to accept it.

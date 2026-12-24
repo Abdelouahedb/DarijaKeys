@@ -47,23 +47,58 @@ $prior = @(
     '1801:{CF269AD1-1E2E-45E0-92A2-83FED833D8BF}{AC78D5E9-54D3-4F08-9C15-0B38D0820A87}',
     '1801:{3B52A71C-1E2E-45E0-92A2-83FED833D8BF}{914E0C82-54D3-4F08-9C15-0B38D0820A87}'
 )
-function Update-Layouts($list) {
-    $ma = $list | Where-Object LanguageTag -eq 'ar-MA'
-    if (!$ma) {
-        $list.Add('ar-MA')
-        $ma = $list | Where-Object LanguageTag -eq 'ar-MA'
+# Only update our TSF profiles. Replacing the Windows language list can reload
+# unrelated input methods from Windows defaults.
+function Set-DarijaProfile([string]$tip, [int]$flags) {
+    if ($tip -ne $profile -and $prior -notcontains $tip) { throw 'Unexpected profile' }
+    if (![DarijaKeys.Input]::InstallLayoutOrTip($tip, $flags)) {
+        throw "Windows could not update DarijaKeys profile $tip"
     }
-    $changed = $false
-    if (!$ma.InputMethodTips.Contains($profile)) {
-        $ma.InputMethodTips.Add($profile)
-        $changed = $true
-    }
-    foreach ($old in $prior) {
-        if ($ma.InputMethodTips.Remove($old)) { $changed = $true }
-    }
-    return $changed
 }
 
+function Update-Layouts([string[]]$saved) {
+    if ($saved -notcontains $profile) { Set-DarijaProfile $profile 0 }
+    foreach ($old in $prior) {
+        if ($saved -contains $old) { Set-DarijaProfile $old 1 }
+    }
+}
+
+function Test-TransientInternational([string[]]$saved, [long[]]$loaded, [string]$layoutId) {
+    # KLID 00020409 has layout ID 0001, giving HKL F0010409.
+    # Check all languages, including users with International under a different locale.
+    return ($layoutId -eq '0001' -and $saved -contains '0409:00000409' -and
+        !($saved -match ':00020409$') -and $loaded -contains 0x04090409 -and
+        $loaded -contains 0xF0010409L)
+}
+
+function Configure-Keyboard {
+    Add-Type -Namespace DarijaKeys -Name Input -MemberDefinition @"
+[DllImport("input.dll", CharSet=CharSet.Unicode)]
+public static extern bool InstallLayoutOrTip(string tip, int flags);
+[DllImport("user32.dll")]
+public static extern int GetKeyboardLayoutList(int count, IntPtr[] layouts);
+[DllImport("user32.dll")]
+public static extern bool UnloadKeyboardLayout(IntPtr layout);
+"@
+    $saved = @((Get-WinUserLanguageList).InputMethodTips)
+    Update-Layouts $saved
+    # Never write English profile settings. Only unload the unsaved session copy.
+    $id = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\00020409' -ErrorAction SilentlyContinue).'Layout Id'
+    $handles = New-Object IntPtr[] 128
+    $count = [DarijaKeys.Input]::GetKeyboardLayoutList($handles.Length, $handles)
+    $loaded = @(for ($i=0; $i -lt $count; $i++) { $handles[$i].ToInt64() -band 0xffffffffL })
+    if (Test-TransientInternational $saved $loaded $id) {
+        $current = @((Get-WinUserLanguageList).InputMethodTips)
+        if (Test-TransientInternational $current $loaded $id) {
+            $index = [array]::IndexOf($loaded, 0xF0010409L)
+            if ($index -lt 0 -or $index -ge $count) { return }
+            $handle = $handles[$index]
+            if (![DarijaKeys.Input]::UnloadKeyboardLayout($handle)) {
+                Write-Warning 'Windows kept a temporary US-International keyboard in use.'
+            }
+        }
+    }
+}
 # Upgrade cleanup only. Never launch an old helper or select an input method.
 function Remove-OldStartup {
     $link = Join-Path ([Environment]::GetFolderPath('Startup')) 'DarijaKeys Focus.lnk'
@@ -167,8 +202,8 @@ try {
 
         'Cleanup' { Remove-OldStartup }
         'Configure' {
-            $list = Get-WinUserLanguageList
-            if (Update-Layouts $list) { Set-WinUserLanguageList $list -Force }
+            Configure-Keyboard
+
             $cfg=Join-Path $userDir 'config.toml'
             if(!(Test-Path $cfg)){
                 New-Item -ItemType Directory -Force $userDir | Out-Null
